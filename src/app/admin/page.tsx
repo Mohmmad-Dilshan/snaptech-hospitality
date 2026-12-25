@@ -27,7 +27,7 @@ export default function AdminPage() {
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {["Total Organizations", "Active Trials", "MRR", "Open Tickets"].map((label) => (
-            <div key={label} className="rounded-xl border border-border bg-surface p-5">
+            <div key={label} className="glass-card rounded-2xl p-5">
               <p className="text-xs font-medium text-muted">{label}</p>
               <p className="mt-2 text-2xl font-semibold text-foreground">—</p>
               <p className="mt-1 text-xs text-muted">Awaiting live tenant data</p>
@@ -35,7 +35,7 @@ export default function AdminPage() {
           ))}
         </div>
 
-        <section className="rounded-xl border border-border bg-surface p-6">
+        <section className="glass-panel rounded-2xl p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-semibold text-foreground">
               Proposed Subscription Plan Hypotheses

@@ -93,7 +93,7 @@ export function OnboardingWizard() {
         })}
       </ol>
 
-      <div className="rounded-xl border border-border bg-surface p-6">
+      <div className="glass-panel rounded-2xl p-6">
         {error && (
           <div
             role="alert"
