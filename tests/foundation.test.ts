@@ -1,0 +1,89 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  addMinorUnits,
+  calculateTaxMinorUnits,
+  rupeesToPaise,
+  toMinorUnits,
+} from "../src/lib/money.ts";
+import {
+  assertPermission,
+  hasPermission,
+  ROLE_PERMISSION_MAP,
+} from "../src/lib/permissions/rbac.ts";
+import {
+  generateOpaqueQrToken,
+  hashQrToken,
+  verifyQrTokenHash,
+} from "../src/lib/qr/token.ts";
+import {
+  assertQuota,
+  checkQuota,
+  DEFAULT_PLAN_DEFINITIONS,
+  hasModuleEntitlement,
+} from "../src/modules/subscriptions/entitlements.ts";
+
+describe("money helpers (integer paise)", () => {
+  it("converts rupees to exact integer paise", () => {
+    assert.equal(rupeesToPaise(19.99), 1999);
+    assert.equal(rupeesToPaise(0), 0);
+  });
+
+  it("adds amounts without floating point drift", () => {
+    assert.equal(addMinorUnits(10, 20, 30), 60);
+    assert.throws(() => toMinorUnits(12.5));
+  });
+
+  it("calculates GST in basis points accurately", () => {
+    // 5% GST on Rs 100.00 (10000 paise) = Rs 5.00 (500 paise)
+    assert.equal(calculateTaxMinorUnits(10000, 500), 500);
+    // 18% GST on Rs 250.00 (25000 paise) = Rs 45.00 (4500 paise)
+    assert.equal(calculateTaxMinorUnits(25000, 1800), 4500);
+  });
+});
+
+describe("RBAC permissions", () => {
+  it("restricts kitchen staff from revenue and subscription actions", () => {
+    const kitchen = ROLE_PERMISSION_MAP.kitchen;
+    assert.equal(hasPermission(kitchen, "kitchen:read"), true);
+    assert.equal(hasPermission(kitchen, "analytics:read"), false);
+    assert.equal(hasPermission(kitchen, "billing:manage"), false);
+    assert.throws(() => assertPermission(kitchen, "subscription:manage"));
+  });
+
+  it("prevents admin from transferring organization ownership", () => {
+    assert.equal(
+      hasPermission(ROLE_PERMISSION_MAP.admin, "organization:ownership_transfer"),
+      false,
+    );
+    assert.equal(
+      hasPermission(ROLE_PERMISSION_MAP.owner, "organization:ownership_transfer"),
+      true,
+    );
+  });
+});
+
+describe("QR opaque tokens", () => {
+  it("generates unique non-guessable tokens and verifies hashes", () => {
+    const t1 = generateOpaqueQrToken();
+    const t2 = generateOpaqueQrToken();
+    assert.notEqual(t1, t2);
+    assert.ok(t1.length >= 24);
+
+    const hash = hashQrToken(t1);
+    assert.equal(verifyQrTokenHash(t1, hash), true);
+    assert.equal(verifyQrTokenHash(t2, hash), false);
+  });
+});
+
+describe("Subscription entitlements", () => {
+  it("enforces module access and quota limits server-side", () => {
+    const free = DEFAULT_PLAN_DEFINITIONS.find((p) => p.code === "free")!;
+    assert.equal(hasModuleEntitlement(free, "menu"), true);
+    assert.equal(hasModuleEntitlement(free, "hotel"), false);
+
+    assert.deepEqual(checkQuota(0, free.maxOutlets), { allowed: true, remaining: 1 });
+    assert.deepEqual(checkQuota(1, free.maxOutlets), { allowed: false, remaining: 0 });
+    assert.throws(() => assertQuota("outlet", 1, free.maxOutlets));
+  });
+});
