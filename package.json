@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/foundation.test.ts tests/phase2.test.ts tests/phase3.test.ts"
+    "test": "node --test tests/foundation.test.ts tests/phase2.test.ts tests/phase3.test.ts tests/phase4.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
