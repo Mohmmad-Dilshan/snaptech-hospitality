@@ -13,4 +13,5 @@ export const BUSINESS_DASHBOARD_NAV: readonly SidebarNavItem[] = [
   { label: "CRM", href: "/dashboard/crm", badge: "P4" },
   { label: "Analytics", href: "/dashboard/analytics", badge: "P4" },
   { label: "Subscription", href: "/dashboard/subscription", badge: "P4" },
+  { label: "Hotel & Rooms", href: "/dashboard/hotel", badge: "P6" },
 ];
