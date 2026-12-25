@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { APP_CONFIG } from "@/config/app";
+import { MobileSidebarDrawer } from "@/components/dashboard/mobile-sidebar-drawer";
 
 export interface SidebarNavItem {
   label: string;
@@ -71,14 +72,21 @@ export function DashboardShell({
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="glass-nav sticky top-0 z-20 flex h-16 items-center justify-between px-6">
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-semibold tracking-tight text-foreground">
-              {title}
-            </h1>
-            <p className="truncate text-xs text-muted">{subtitle}</p>
+        <header className="glass-nav sticky top-0 z-20 flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <MobileSidebarDrawer
+              sectionLabel={sectionLabel}
+              navItems={navItems}
+              activeHref={activeHref}
+            />
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-semibold tracking-tight text-foreground">
+                {title}
+              </h1>
+              <p className="hidden truncate text-xs text-muted sm:block">{subtitle}</p>
+            </div>
           </div>
-          <div className="flex items-center gap-3 text-sm">
+          <div className="flex shrink-0 items-center gap-2.5 text-sm">
             <Link
               href="/customer"
               className="hidden rounded-xl border border-border bg-white/70 px-3.5 py-1.5 text-xs font-medium text-foreground backdrop-blur hover:bg-white sm:inline-block"
@@ -94,7 +102,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-6">{children}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );
