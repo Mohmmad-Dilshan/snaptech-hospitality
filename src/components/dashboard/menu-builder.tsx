@@ -45,7 +45,9 @@ export function MenuBuilder({ items }: { items: LiveMenuItemRow[] }) {
   const [categoryFilter, setCategoryFilter] = useState("All");
 
   const categories = useMemo(() => {
-    const unique = Array.from(new Set(items.map((i) => i.categoryName))).sort();
+    const unique = Array.from(new Set(items.map((i) => i.categoryName))).sort((a, b) =>
+      a.localeCompare(b),
+    );
     return ["All", ...unique];
   }, [items]);
 

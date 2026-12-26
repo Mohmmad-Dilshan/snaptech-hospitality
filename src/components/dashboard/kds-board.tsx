@@ -146,8 +146,11 @@ export function KdsBoard({ tickets }: { tickets: KdsTicket[] }) {
                       </div>
 
                       <ul className="space-y-1.5 border-y border-border/80 py-2.5 text-sm">
-                        {ticket.items.map((it, idx) => (
-                          <li key={idx} className="flex items-start gap-2 text-foreground">
+                        {ticket.items.map((it) => (
+                          <li
+                            key={`${ticket.id}-${it.itemName}-${it.quantity}`}
+                            className="flex items-start gap-2 text-foreground"
+                          >
                             <span className="inline-flex min-w-6 items-center justify-center rounded-md bg-surface-subtle px-1.5 py-0.5 text-xs font-bold tabular-nums">
                               {it.quantity}×
                             </span>

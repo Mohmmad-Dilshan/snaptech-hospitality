@@ -149,8 +149,7 @@ export function LiveOrdersBoard({ orders }: { orders: LiveOrderRow[] }) {
       </div>
 
       {feedback && (
-        <div
-          role="status"
+        <output
           className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
             feedback.ok
               ? "border-success/25 bg-success/10 text-success"
@@ -159,7 +158,7 @@ export function LiveOrdersBoard({ orders }: { orders: LiveOrderRow[] }) {
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           {feedback.text}
-        </div>
+        </output>
       )}
 
       {filtered.length === 0 ? (
