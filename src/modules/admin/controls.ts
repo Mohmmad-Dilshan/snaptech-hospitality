@@ -222,3 +222,113 @@ export async function reviewPlanUpgradeRequestAction(
         : "Upgrade request rejected.",
   };
 }
+
+export async function addPlatformAdminByEmailAction(
+  rawEmail: string,
+): Promise<AdminActionResult> {
+  const adminUser = await getVerifiedPlatformAdmin();
+  if (!adminUser) return forbiddenResult();
+
+  const email = rawEmail.trim().toLowerCase();
+  if (!email?.includes("@")) {
+    return { ok: false, message: "Enter a valid email address." };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data: profile } = await admin
+    .from("user_profiles")
+    .select("id, email, full_name, is_platform_admin")
+    .eq("email", email)
+    .maybeSingle();
+
+  let targetId = profile?.id ?? null;
+  let targetName = profile?.full_name ?? email;
+
+  if (!targetId) {
+    const { data: usersPage } = await admin.auth.admin.listUsers({ perPage: 200 });
+    const matched = (usersPage?.users ?? []).find(
+      (u) => u.email?.toLowerCase() === email,
+    );
+    if (!matched) {
+      return {
+        ok: false,
+        message: "No account found with that email yet. Ask them to register at /register first.",
+      };
+    }
+    targetId = matched.id;
+    const metaName = matched.user_metadata?.full_name;
+    targetName = typeof metaName === "string" && metaName.trim() ? metaName.trim() : email;
+  }
+
+  const { error } = await admin.from("user_profiles").upsert(
+    {
+      id: targetId,
+      email,
+      full_name: targetName,
+      is_platform_admin: true,
+    },
+    { onConflict: "id" },
+  );
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: adminUser.id,
+    action: "platform_admin.added",
+    entity_type: "user_profile",
+    entity_id: targetId,
+    metadata: { email, actor_email: adminUser.email, aal: adminUser.aal },
+  });
+
+  revalidatePath("/admin/security");
+  revalidatePath("/admin/audit-logs");
+  return { ok: true, message: `${email} is now a Master Admin.` };
+}
+
+export async function removePlatformAdminAction(
+  targetUserId: string,
+): Promise<AdminActionResult> {
+  const adminUser = await getVerifiedPlatformAdmin();
+  if (!adminUser) return forbiddenResult();
+
+  if (!targetUserId) {
+    return { ok: false, message: "Missing user ID." };
+  }
+
+  if (targetUserId === adminUser.id) {
+    return { ok: false, message: "You cannot remove your own Master Admin access." };
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { count } = await admin
+    .from("user_profiles")
+    .select("id", { count: "exact", head: true })
+    .eq("is_platform_admin", true);
+
+  if ((count ?? 0) <= 1) {
+    return { ok: false, message: "At least one Master Admin must remain active." };
+  }
+
+  const { error } = await admin
+    .from("user_profiles")
+    .update({ is_platform_admin: false })
+    .eq("id", targetUserId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  await admin.from("audit_logs").insert({
+    actor_user_id: adminUser.id,
+    action: "platform_admin.removed",
+    entity_type: "user_profile",
+    entity_id: targetUserId,
+    metadata: { actor_email: adminUser.email, aal: adminUser.aal },
+  });
+
+  revalidatePath("/admin/security");
+  revalidatePath("/admin/audit-logs");
+  return { ok: true, message: "Removed Master Admin access." };
+}
