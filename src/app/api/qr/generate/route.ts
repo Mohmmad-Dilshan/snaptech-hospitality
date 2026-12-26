@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getPublicEnv } from "@/config/env";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import {
   generateSecureQrArtifact,
   QR_RESOURCE_TYPES,
+  resolveLiveBaseUrl,
 } from "@/modules/qr/service";
 
 const generateQrRequestSchema = z.object({
@@ -13,27 +13,8 @@ const generateQrRequestSchema = z.object({
   resourceType: z.enum(QR_RESOURCE_TYPES),
 });
 
-function resolveLiveBaseUrl(request: Request): string {
-  const configured = getPublicEnv().NEXT_PUBLIC_APP_URL;
-  const isLocalConfigured =
-    configured.includes("localhost") || configured.includes("127.0.0.1");
-
-  const forwardedHost = request.headers.get("x-forwarded-host");
-  const forwardedProto = request.headers.get("x-forwarded-proto") ?? "https";
-  if (forwardedHost && !forwardedHost.includes("localhost")) {
-    return `${forwardedProto}://${forwardedHost}`;
-  }
-
-  const requestOrigin = new URL(request.url).origin;
-  if (isLocalConfigured && !requestOrigin.includes("localhost")) {
-    return requestOrigin;
-  }
-
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  }
-
-  return configured;
+function isMissingEncryptedColumn(message: string): boolean {
+  return message.toLowerCase().includes("encrypted_token");
 }
 
 export async function POST(request: Request) {
@@ -80,7 +61,7 @@ export async function POST(request: Request) {
   });
 
   const supabase = await createSupabaseServerClient();
-  const { error: insertError } = await supabase.from("qr_codes").insert({
+  const baseRow = {
     organization_id: ctx.organizationId,
     outlet_id: ctx.outletId,
     resource_type: parsed.data.resourceType,
@@ -88,7 +69,16 @@ export async function POST(request: Request) {
     token_hash: artifact.tokenHash,
     status: "active",
     created_by: ctx.userId,
-  });
+  };
+
+  let { error: insertError } = await supabase
+    .from("qr_codes")
+    .insert({ ...baseRow, encrypted_token: artifact.encryptedToken ?? null });
+
+  if (insertError && isMissingEncryptedColumn(insertError.message)) {
+    const retry = await supabase.from("qr_codes").insert(baseRow);
+    insertError = retry.error;
+  }
 
   if (insertError) {
     return NextResponse.json(
@@ -98,7 +88,14 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({
-    qr: artifact,
+    qr: {
+      tokenHash: artifact.tokenHash,
+      scanUrl: artifact.scanUrl,
+      svg: artifact.svg,
+      pngDataUrl: artifact.pngDataUrl,
+      resourceType: artifact.resourceType,
+      label: artifact.label,
+    },
     persisted: true,
   });
 }

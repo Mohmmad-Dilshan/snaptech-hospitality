@@ -68,7 +68,7 @@ async function QrWorkspaceContent({
         businessName={ctx.organizationName}
       />
       {rows.length > 0 ? (
-        <SavedQrTable rows={rows} />
+        <SavedQrTable rows={rows} businessName={ctx.organizationName} />
       ) : (
         <div className="surface-panel rounded-2xl p-8 text-center text-sm text-muted">
           No saved QR codes yet. Generate your first QR card above to save and print it.
