@@ -72,25 +72,21 @@ export async function AdminShellGate({
 
   if (!verified && !allowAal1ForSecurityPage) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-admin-bg p-6 text-white">
-        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#1a1d21] p-8 text-center space-y-4 shadow-2xl">
-          <ShieldAlert className="mx-auto h-9 w-9 text-amber-400" />
-          <h1 className="text-lg font-bold">2FA Verification Required</h1>
-          <p className="text-xs leading-relaxed text-white/70">
-            Your platform admin account has two-factor authentication enabled. Verify your 6-digit
-            authenticator code before opening the Master Admin console.
+      <div className="min-h-screen flex items-center justify-center bg-background p-6">
+        <div className="surface-panel w-full max-w-md rounded-2xl p-8 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700 border border-amber-200">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-foreground">2FA Verification Required</h1>
+          <p className="text-xs leading-relaxed text-muted">
+            Your Master Admin account has two-factor authentication enabled. Verify your 6-digit
+            authenticator code before opening the console.
           </p>
           <div className="flex flex-wrap justify-center gap-2.5 pt-2">
-            <Link
-              href="/admin/security"
-              className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-[#111315] hover:bg-amber-300"
-            >
+            <Link href="/admin/security" className="btn-primary !h-9 !px-4 !text-xs">
               Verify 2FA Code
             </Link>
-            <Link
-              href="/dashboard"
-              className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-white/80 hover:bg-white/5"
-            >
+            <Link href="/dashboard" className="btn-secondary !h-9 !px-4 !text-xs">
               Business App
             </Link>
           </div>

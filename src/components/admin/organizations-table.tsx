@@ -102,7 +102,7 @@ export function OrganizationsTable({
                 onClick={() => setStatusFilter(tab)}
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors ${
                   active
-                    ? "bg-admin-bg text-white"
+                    ? "bg-primary text-white"
                     : "bg-background text-muted hover:text-foreground"
                 }`}
               >
@@ -153,7 +153,7 @@ export function OrganizationsTable({
                 onClick={() => setTypeFilter(type)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
                   typeFilter === type
-                    ? "border-amber-400 bg-amber-50 text-amber-900"
+                    ? "border-primary/40 bg-primary-soft text-primary"
                     : "border-border bg-surface text-muted hover:text-foreground"
                 }`}
               >

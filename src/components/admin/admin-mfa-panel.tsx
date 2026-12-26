@@ -99,7 +99,7 @@ export function AdminMfaPanel() {
   return (
     <div className="surface-panel mx-auto max-w-lg rounded-2xl p-7 space-y-5">
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-admin-bg text-amber-400">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
           <ShieldCheck className="h-5 w-5" />
         </div>
         <div>

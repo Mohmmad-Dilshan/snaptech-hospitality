@@ -37,9 +37,7 @@ export function DashboardShell({
   const resolvedVariant =
     variant ?? (sectionLabel.toLowerCase().includes("admin") ? "admin" : "business");
   const isAdmin = resolvedVariant === "admin";
-  const sidebarTheme = isAdmin
-    ? "bg-admin-bg text-white border-r border-white/[0.08]"
-    : "bg-surface text-foreground border-r border-border";
+  const sidebarTheme = "bg-surface text-foreground border-r border-border";
 
   return (
     <div className="min-h-screen flex bg-background overflow-x-clip">
@@ -63,11 +61,7 @@ export function DashboardShell({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span
-                  className={`hidden rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider sm:inline-flex ${
-                    isAdmin ? "bg-amber-500/15 text-amber-800" : "bg-primary-soft text-primary"
-                  }`}
-                >
+                <span className="hidden rounded-md bg-primary-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary sm:inline-flex">
                   {isAdmin ? "Master Admin" : sectionLabel}
                 </span>
                 <h1 className="truncate text-[16px] font-bold tracking-tight text-foreground sm:text-[17px]">
@@ -94,11 +88,7 @@ export function DashboardShell({
             )}
             <Link
               href={isAdmin ? "/dashboard" : "/dashboard/orders"}
-              className={`inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-xs font-semibold transition-colors ${
-                isAdmin
-                  ? "bg-admin-bg text-white hover:bg-[#23272b]"
-                  : "bg-primary text-white hover:bg-primary-dark"
-              }`}
+              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-primary px-3.5 text-xs font-semibold text-white transition-colors hover:bg-primary-dark"
             >
               {isAdmin ? (
                 <>
