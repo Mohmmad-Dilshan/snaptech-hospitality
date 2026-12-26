@@ -169,7 +169,7 @@ export default function HomePage() {
                     <ul className={`mt-6 space-y-2 text-xs ${featured ? "text-white/85" : "text-muted"}`}>
                       <li className="flex items-center gap-2">
                         <Check className="h-3.5 w-3.5 shrink-0" />
-                        Up to {plan.maxOutlets} outlet(s)
+                        Up to {plan.maxOutlets} {plan.maxOutlets === 1 ? "outlet" : "outlets"}
                       </li>
                       <li className="flex items-center gap-2">
                         <Check className="h-3.5 w-3.5 shrink-0" />

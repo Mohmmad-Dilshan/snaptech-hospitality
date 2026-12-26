@@ -136,6 +136,7 @@ export default function AdminPage() {
       subtitle="Internal SnapTech Digital administration."
       navItems={ADMIN_NAV_ITEMS}
       activeHref="/admin"
+      showTrialCard={false}
     >
       <Suspense fallback={<div className="glass-panel rounded-2xl p-6 text-sm text-muted">Checking permissions...</div>}>
         <AdminLiveContent />
