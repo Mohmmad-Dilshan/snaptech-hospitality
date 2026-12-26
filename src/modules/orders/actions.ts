@@ -52,3 +52,59 @@ export async function updateOrderStatusAction(
   revalidatePath("/dashboard");
   return { ok: true, message: `Order moved to ${toStatus}.` };
 }
+
+export async function markOrderPaidAction(
+  orderId: string,
+  method: "cash" | "upi" | "card",
+): Promise<OrderUpdateResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId || !ctx.outletId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id, outlet_id, total_minor_units, payment_status")
+    .eq("id", orderId)
+    .eq("organization_id", ctx.organizationId)
+    .maybeSingle();
+
+  if (!order) {
+    return { ok: false, message: "Order not found." };
+  }
+  if (order.payment_status === "paid") {
+    return { ok: true, message: "Order is already marked paid." };
+  }
+
+  const { error: payErr } = await supabase.from("payments").insert({
+    organization_id: ctx.organizationId,
+    outlet_id: order.outlet_id,
+    order_id: order.id,
+    method,
+    status: "verified",
+    amount_minor_units: order.total_minor_units,
+    webhook_verified: false,
+    idempotency_key: `manual_${order.id}_${method}`,
+    recorded_by: ctx.userId,
+  });
+
+  if (payErr) {
+    return { ok: false, message: payErr.message };
+  }
+
+  const { error: ordErr } = await supabase
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("id", order.id)
+    .eq("organization_id", ctx.organizationId);
+
+  if (ordErr) {
+    return { ok: false, message: ordErr.message };
+  }
+
+  revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/analytics");
+  revalidatePath("/dashboard");
+  return { ok: true, message: `Payment recorded via ${method.toUpperCase()}.` };
+}

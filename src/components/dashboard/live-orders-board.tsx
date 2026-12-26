@@ -4,7 +4,10 @@ import { useTransition } from "react";
 import type { OrderStatus } from "@/config/app";
 import { formatINR } from "@/lib/money";
 import { ALLOWED_ORDER_TRANSITIONS } from "@/modules/orders/lifecycle";
-import { updateOrderStatusAction } from "@/modules/orders/actions";
+import {
+  markOrderPaidAction,
+  updateOrderStatusAction,
+} from "@/modules/orders/actions";
 
 export interface LiveOrderRow {
   id: string;
@@ -59,29 +62,55 @@ export function LiveOrdersBoard({ orders }: { orders: LiveOrderRow[] }) {
               </p>
             </div>
 
-            {nextStatuses.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {nextStatuses.map((next) => (
+            <div className="flex flex-wrap gap-2">
+              {order.paymentStatus !== "paid" && order.status !== "cancelled" && (
+                <>
                   <button
-                    key={next}
                     type="button"
                     disabled={updating}
                     onClick={() =>
                       startTransition(async () => {
-                        await updateOrderStatusAction(order.id, order.status, next);
+                        await markOrderPaidAction(order.id, "cash");
                       })
                     }
-                    className={`rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-colors disabled:opacity-50 ${
-                      next === "cancelled"
-                        ? "border border-danger/30 bg-danger/10 text-danger hover:bg-danger/20"
-                        : "bg-primary text-white hover:bg-primary-dark"
-                    }`}
+                    className="rounded-full border border-success/30 bg-success/10 px-3.5 py-1.5 text-xs font-semibold text-success hover:bg-success/20 disabled:opacity-50"
                   >
-                    Mark {next}
+                    Paid (Cash)
                   </button>
-                ))}
-              </div>
-            )}
+                  <button
+                    type="button"
+                    disabled={updating}
+                    onClick={() =>
+                      startTransition(async () => {
+                        await markOrderPaidAction(order.id, "upi");
+                      })
+                    }
+                    className="rounded-full border border-success/30 bg-success/10 px-3.5 py-1.5 text-xs font-semibold text-success hover:bg-success/20 disabled:opacity-50"
+                  >
+                    Paid (UPI)
+                  </button>
+                </>
+              )}
+              {nextStatuses.map((next) => (
+                <button
+                  key={next}
+                  type="button"
+                  disabled={updating}
+                  onClick={() =>
+                    startTransition(async () => {
+                      await updateOrderStatusAction(order.id, order.status, next);
+                    })
+                  }
+                  className={`rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-colors disabled:opacity-50 ${
+                    next === "cancelled"
+                      ? "border border-danger/30 bg-danger/10 text-danger hover:bg-danger/20"
+                      : "bg-primary text-white hover:bg-primary-dark"
+                  }`}
+                >
+                  Mark {next}
+                </button>
+              ))}
+            </div>
           </div>
         );
       })}

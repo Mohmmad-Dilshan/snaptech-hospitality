@@ -1,97 +1,60 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
-import {
-  DashboardShell,
-  type SidebarNavItem,
-} from "@/components/dashboard/dashboard-shell";
+import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { SUPER_ADMIN_NAV } from "@/config/admin-nav";
+import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { formatINR } from "@/lib/money";
-import { createSupabaseServerClient } from "@/lib/database/supabase/server";
-import { isSupabaseConfigured } from "@/config/env";
+import { getVerifiedPlatformAdmin } from "@/modules/admin/actions";
 import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
 
-const ADMIN_NAV_ITEMS: readonly SidebarNavItem[] = [
-  { label: "Overview", href: "/admin", group: "Platform" },
-  { label: "Organizations", href: "/admin", group: "Platform" },
-  { label: "Plans & Trials", href: "/admin", group: "Billing" },
-  { label: "Invoices", href: "/admin", group: "Billing" },
-  { label: "Audit Logs", href: "/admin", group: "Security" },
-];
-
-async function AdminLiveContent() {
-  if (!isSupabaseConfigured()) {
-    return null;
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return (
-      <div className="glass-panel mx-auto max-w-lg rounded-3xl p-8 text-center space-y-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-warning/10 text-warning">
-          <ShieldAlert className="h-6 w-6" />
-        </div>
-        <h2 className="text-lg font-semibold text-foreground">Platform Admin Sign In Required</h2>
-        <p className="text-sm text-muted">
-          This area is strictly for <strong>SnapTech Digital internal administrators</strong> — not
-          restaurant or hotel owners.
-        </p>
-        <div className="flex justify-center gap-3">
-          <Link href="/login" className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white">
-            Sign in
-          </Link>
-          <Link href="/dashboard" className="rounded-full border border-border bg-white/80 px-5 py-2 text-xs font-medium text-foreground">
-            Go to Business Dashboard
-          </Link>
-        </div>
+function AdminDeniedCard() {
+  return (
+    <div className="glass-panel mx-auto max-w-lg rounded-3xl p-8 text-center space-y-4">
+      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-warning/10 text-warning">
+        <ShieldAlert className="h-6 w-6" />
       </div>
-    );
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profiles")
-    .select("is_platform_admin")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile?.is_platform_admin) {
-    return (
-      <div className="glass-panel mx-auto max-w-lg rounded-3xl p-8 text-center space-y-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-danger/10 text-danger">
-          <ShieldAlert className="h-6 w-6" />
-        </div>
-        <h2 className="text-lg font-semibold text-foreground">Access Restricted</h2>
-        <p className="text-sm text-muted">
-          Your account (<strong>{user.email}</strong>) is a business user, not a SnapTech Digital
-          Super Admin.
-        </p>
-        <Link href="/dashboard" className="inline-flex rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white">
-          Return to Business Dashboard
+      <h2 className="text-lg font-semibold text-foreground">Platform Admin Access Required</h2>
+      <p className="text-sm text-muted">
+        Restricted strictly to <strong>SnapTech Digital internal administrators</strong>.
+      </p>
+      <div className="flex justify-center gap-3">
+        <Link href="/login" className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white">
+          Sign in
+        </Link>
+        <Link href="/dashboard" className="rounded-full border border-border bg-white/80 px-5 py-2 text-xs font-medium text-foreground">
+          Business Dashboard
         </Link>
       </div>
-    );
-  }
+    </div>
+  );
+}
 
-  const { count: orgCount } = await supabase
-    .from("organizations")
-    .select("id", { count: "exact", head: true });
+async function AdminOverviewContent() {
+  const adminUser = await getVerifiedPlatformAdmin();
+  if (!adminUser) return <AdminDeniedCard />;
+
+  const admin = createSupabaseAdminClient();
+  const [totalRes, activeRes, suspendedRes, ordersRes] = await Promise.all([
+    admin.from("organizations").select("id", { count: "exact", head: true }),
+    admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "active"),
+    admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "suspended"),
+    admin.from("orders").select("id", { count: "exact", head: true }),
+  ]);
 
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: "Total Organizations", value: String(orgCount ?? 0) },
-          { label: "30-Day Free Trials", value: String(orgCount ?? 0) },
-          { label: "MRR", value: "₹0.00" },
-          { label: "Open Tickets", value: "0" },
+          { label: "Total Organizations", value: totalRes.count ?? 0, href: "/admin/organizations" },
+          { label: "Active Businesses", value: activeRes.count ?? 0, href: "/admin/organizations" },
+          { label: "Suspended", value: suspendedRes.count ?? 0, href: "/admin/organizations" },
+          { label: "Platform Orders", value: ordersRes.count ?? 0, href: "/admin/audit-logs" },
         ].map((stat) => (
-          <div key={stat.label} className="glass-card rounded-2xl p-5">
+          <Link key={stat.label} href={stat.href} className="glass-card rounded-2xl p-5">
             <p className="text-xs font-medium text-muted">{stat.label}</p>
-            <p className="mt-2 text-2xl font-semibold text-foreground">{stat.value}</p>
-          </div>
+            <p className="mt-2 text-3xl font-semibold text-foreground">{stat.value}</p>
+          </Link>
         ))}
       </div>
 
@@ -132,14 +95,14 @@ export default function AdminPage() {
   return (
     <DashboardShell
       sectionLabel="Super Admin"
-      title="Platform Control Panel"
-      subtitle="Internal SnapTech Digital administration."
-      navItems={ADMIN_NAV_ITEMS}
+      title="Platform Overview"
+      subtitle="Master SnapTech Digital control panel."
+      navItems={SUPER_ADMIN_NAV}
       activeHref="/admin"
       showTrialCard={false}
     >
       <Suspense fallback={<div className="glass-panel rounded-2xl p-6 text-sm text-muted">Checking permissions...</div>}>
-        <AdminLiveContent />
+        <AdminOverviewContent />
       </Suspense>
     </DashboardShell>
   );
