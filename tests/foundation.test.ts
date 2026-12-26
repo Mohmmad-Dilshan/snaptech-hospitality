@@ -12,6 +12,8 @@ import {
   ROLE_PERMISSION_MAP,
 } from "../src/lib/permissions/rbac.ts";
 import {
+  decryptQrToken,
+  encryptQrToken,
   generateOpaqueQrToken,
   hashQrToken,
   verifyQrTokenHash,
@@ -73,6 +75,15 @@ describe("QR opaque tokens", () => {
     const hash = hashQrToken(t1);
     assert.equal(verifyQrTokenHash(t1, hash), true);
     assert.equal(verifyQrTokenHash(t2, hash), false);
+  });
+
+  it("encrypts and decrypts opaque QR tokens with AES-256-GCM", () => {
+    const token = generateOpaqueQrToken();
+    const secret = "test-secret-key-for-unit-test";
+    const encrypted = encryptQrToken(token, secret);
+    assert.notEqual(encrypted, token);
+    assert.equal(decryptQrToken(encrypted, secret), token);
+    assert.equal(decryptQrToken(encrypted, "wrong-secret"), null);
   });
 });
 
