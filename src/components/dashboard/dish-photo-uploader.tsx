@@ -11,9 +11,27 @@ import {
   UploadCloud,
 } from "lucide-react";
 
+import { buildOptimizedCloudinaryUrl } from "@/lib/storage/cloudinary-url";
+
 const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const COMPRESS_THRESHOLD_BYTES = 280 * 1024;
 const MAX_DIMENSION = 1280;
+
+interface CloudinarySignResponse {
+  provider: "cloudinary";
+  apiKey: string;
+  timestamp: number;
+  folder: string;
+  signature: string;
+  uploadUrl: string;
+}
+
+interface SupabaseSignResponse {
+  provider: "supabase";
+}
+
+type SignResponse = CloudinarySignResponse | SupabaseSignResponse;
 
 interface DishPhotoUploaderProps {
   readonly initialUrl?: string | null;
@@ -21,7 +39,7 @@ interface DishPhotoUploaderProps {
 }
 
 async function compressImageIfNeeded(file: File): Promise<File> {
-  if (file.size <= 900 * 1024) return file;
+  if (file.size <= COMPRESS_THRESHOLD_BYTES) return file;
   try {
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
@@ -36,13 +54,43 @@ async function compressImageIfNeeded(file: File): Promise<File> {
     bitmap.close();
 
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/webp", 0.82),
+      canvas.toBlob(resolve, "image/webp", 0.8),
     );
     if (!blob || blob.size >= file.size) return file;
     return new File([blob], "dish.webp", { type: "image/webp" });
   } catch {
     return file;
   }
+}
+
+async function uploadToCloudinaryDirect(
+  file: File,
+  sign: CloudinarySignResponse,
+): Promise<{ url?: string; error?: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("api_key", sign.apiKey);
+  form.append("timestamp", String(sign.timestamp));
+  form.append("folder", sign.folder);
+  form.append("signature", sign.signature);
+
+  const res = await fetch(sign.uploadUrl, { method: "POST", body: form });
+  const data = await res.json();
+  if (!res.ok || !data?.secure_url) {
+    return { error: data?.error?.message ?? "Cloudinary upload failed. Please try again." };
+  }
+  return { url: buildOptimizedCloudinaryUrl(String(data.secure_url)) };
+}
+
+async function uploadToSupabaseFallback(file: File): Promise<{ url?: string; error?: string }> {
+  const payload = new FormData();
+  payload.append("file", file);
+  const response = await fetch("/api/menu/upload", { method: "POST", body: payload });
+  const data = await response.json();
+  if (!response.ok || !data?.url) {
+    return { error: data?.error?.message ?? "Could not upload photo. Please try again." };
+  }
+  return { url: String(data.url) };
 }
 
 export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploaderProps) {
@@ -92,24 +140,27 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
       const localPreview = URL.createObjectURL(prepared);
       setPreviewUrl(localPreview);
 
-      const payload = new FormData();
-      payload.append("file", prepared);
+      let uploaded: { url?: string; error?: string };
+      const signRes = await fetch("/api/menu/upload/sign", { method: "POST" });
+      if (signRes.ok) {
+        const signData = (await signRes.json()) as SignResponse;
+        uploaded =
+          signData.provider === "cloudinary"
+            ? await uploadToCloudinaryDirect(prepared, signData)
+            : await uploadToSupabaseFallback(prepared);
+      } else {
+        uploaded = await uploadToSupabaseFallback(prepared);
+      }
 
-      const response = await fetch("/api/menu/upload", {
-        method: "POST",
-        body: payload,
-      });
-      const data = await response.json();
-
-      if (!response.ok || !data?.url) {
+      if (!uploaded.url) {
         setPreviewUrl(null);
         setImageUrl("");
-        setError(data?.error?.message ?? "Could not upload photo. Please try again.");
+        setError(uploaded.error ?? "Could not upload photo. Please try again.");
         return;
       }
 
-      setImageUrl(String(data.url));
-      setPreviewUrl(String(data.url));
+      setImageUrl(uploaded.url);
+      setPreviewUrl(uploaded.url);
     } catch {
       setPreviewUrl(null);
       setImageUrl("");
