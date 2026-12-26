@@ -106,7 +106,7 @@ export function AuditLogsView({
               onClick={() => setEntityFilter(type)}
               className={`rounded-full px-3 py-1.5 text-[11px] font-semibold capitalize transition-colors ${
                 entityFilter === type
-                  ? "bg-admin-bg text-white"
+                  ? "bg-primary text-white"
                   : "bg-background text-muted hover:text-foreground"
               }`}
             >

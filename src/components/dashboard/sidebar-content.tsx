@@ -36,28 +36,14 @@ function groupNavItems(items: readonly SidebarNavItem[]) {
   return groups;
 }
 
-function getItemClass(isAdmin: boolean, isActive: boolean): string {
-  if (isAdmin) {
-    return isActive
-      ? "bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/25 font-semibold"
-      : "text-white/75 hover:bg-white/[0.06] hover:text-white";
-  }
+function getItemClass(isActive: boolean): string {
   return isActive
-    ? "bg-primary-soft text-primary font-semibold"
+    ? "bg-primary-soft text-primary ring-1 ring-primary/15 font-semibold"
     : "text-foreground/80 hover:bg-surface-subtle hover:text-foreground";
 }
 
-function getIconClass(isAdmin: boolean, isActive: boolean): string {
-  if (isAdmin) {
-    return isActive ? "text-amber-400" : "text-white/45 group-hover:text-white/80";
-  }
+function getIconClass(isActive: boolean): string {
   return isActive ? "text-primary" : "text-muted/80 group-hover:text-foreground";
-}
-
-function getFooterButtonClass(isAdmin: boolean): string {
-  return isAdmin
-    ? "border-white/15 text-white/80 hover:bg-white/10 hover:text-white"
-    : "border-border text-muted hover:bg-surface-subtle hover:text-foreground";
 }
 
 export function SidebarContent({
@@ -69,31 +55,24 @@ export function SidebarContent({
   isMobile = false,
 }: SidebarContentProps) {
   const grouped = groupNavItems(navItems);
-  const borderClass = isAdmin ? "border-white/[0.08]" : "border-border";
-  const labelClass = isAdmin ? "text-white/40" : "text-muted/80";
   const rowHeight = isMobile ? "h-10 text-[13.5px]" : "h-9 text-[13px]";
   const footerHeight = isMobile ? "h-10 text-xs" : "h-9 text-[11px]";
-  const footerBtnClass = getFooterButtonClass(isAdmin);
+  const footerBtnClass =
+    "border-border bg-surface text-foreground/80 hover:bg-surface-subtle hover:text-foreground";
   const trialActive = activeHref === "/dashboard/subscription";
 
   return (
     <>
-      <div className={`flex h-16 shrink-0 items-center justify-between border-b px-4 ${borderClass}`}>
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
         <Link
           href={isAdmin ? "/admin" : "/dashboard"}
           onClick={onClose}
           className="flex min-w-0 flex-col items-start gap-1"
           aria-label={isAdmin ? "Snaptech Master Admin" : "Snaptech Business OS"}
         >
-          <BrandLogo variant={isAdmin ? "admin" : "default"} size="sm" />
-          <span
-            className={`pl-1 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider ${
-              isAdmin ? "text-amber-400" : "text-primary"
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${isAdmin ? "bg-amber-400" : "bg-primary"}`}
-            />
+          <BrandLogo variant="default" size="sm" />
+          <span className="pl-1 inline-flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-primary">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" />
             {isAdmin ? "Master Admin" : "Business OS"}
           </span>
         </Link>
@@ -113,7 +92,7 @@ export function SidebarContent({
       <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-3 no-scrollbar">
         {grouped.map((group) => (
           <div key={group.name}>
-            <div className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest ${labelClass}`}>
+            <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted/80">
               {group.name}
             </div>
             <div className="space-y-0.5">
@@ -124,9 +103,9 @@ export function SidebarContent({
                     key={item.href + item.label}
                     href={item.href}
                     onClick={onClose}
-                    className={`group flex items-center gap-2.5 rounded-xl px-3 font-medium transition-colors ${rowHeight} ${getItemClass(isAdmin, isActive)}`}
+                    className={`group flex items-center gap-2.5 rounded-xl px-3 font-medium transition-colors ${rowHeight} ${getItemClass(isActive)}`}
                   >
-                    <NavIcon name={item.icon} className={`h-4 w-4 shrink-0 ${getIconClass(isAdmin, isActive)}`} />
+                    <NavIcon name={item.icon} className={`h-4 w-4 shrink-0 ${getIconClass(isActive)}`} />
                     <span className="truncate">{item.label}</span>
                   </Link>
                 );
@@ -136,7 +115,7 @@ export function SidebarContent({
         ))}
       </nav>
 
-      <div className={`shrink-0 space-y-2.5 border-t p-3 ${borderClass}`}>
+      <div className="shrink-0 space-y-2.5 border-t border-border p-3">
         {!isAdmin && showTrialCard && (
           <Link
             href="/dashboard/subscription"
@@ -161,15 +140,22 @@ export function SidebarContent({
         )}
 
         {isAdmin && (
-          <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              Protected Console
+          <Link
+            href="/admin/security"
+            onClick={onClose}
+            className="block rounded-xl border border-primary/15 bg-primary-soft/70 p-3 transition-colors hover:border-primary/30"
+          >
+            <div className="flex items-center justify-between gap-1.5 text-[11px] font-bold text-primary">
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                Protected Console
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
             </div>
-            <p className="mt-1 text-[11px] leading-snug text-white/55">
-              Platform admin + 2FA required.
+            <p className="mt-1 text-[11px] leading-snug text-muted">
+              Platform admin + 2FA ready.
             </p>
-          </div>
+          </Link>
         )}
 
         <div className="grid grid-cols-2 gap-2">

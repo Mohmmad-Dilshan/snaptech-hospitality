@@ -86,22 +86,24 @@ export function FeatureFlagsPanel({
   return (
     <div className="space-y-6">
       {/* Status summary banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-admin-bg px-5 py-5 text-white sm:px-6">
+      <div className="surface-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl border-primary/15 bg-gradient-to-br from-surface via-[#f8fcfa] to-primary-soft/60 px-5 py-5 sm:px-6">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-primary">
             <ShieldCheck className="h-3.5 w-3.5" />
             Default Safe Mode: All OFF Until Enabled
           </div>
-          <h2 className="mt-2 text-lg font-bold tracking-tight">Master Feature Switches</h2>
-          <p className="text-xs text-white/60">
+          <h2 className="mt-2 text-lg font-extrabold tracking-tight text-foreground">
+            Master Feature Switches
+          </h2>
+          <p className="text-xs text-muted">
             Turn optional SaaS modules ON or OFF globally anytime. Every toggle is audit-logged.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 text-xs font-bold tabular-nums">
-          <span className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2">
+          <span className="rounded-xl border border-border bg-surface px-3 py-2 text-foreground">
             {enabledCount} / {PLATFORM_FEATURE_META.length} ON
           </span>
-          <span className="rounded-xl border border-amber-400/30 bg-amber-400/15 px-3 py-2 text-amber-300">
+          <span className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800">
             {pendingUpgrades} Pending {pendingUpgrades === 1 ? "Upgrade" : "Upgrades"}
           </span>
         </div>

@@ -7,11 +7,13 @@ import {
   ClipboardList,
   CreditCard,
   QrCode,
+  ScrollText,
   ShieldCheck,
   SlidersHorizontal,
   Users,
   XCircle,
 } from "lucide-react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminShellGate } from "@/components/admin/admin-shell-gate";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { formatINR } from "@/lib/money";
@@ -52,10 +54,10 @@ function BreakdownCard({
 }>) {
   const maxVal = entries[0]?.[1] ?? 1;
   return (
-    <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6">
-      <h2 className="text-base font-bold text-foreground">{title}</h2>
+    <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-5">
+      <h2 className="text-sm font-bold text-foreground">{title}</h2>
       {entries.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted">{emptyLabel}</p>
+        <p className="py-6 text-center text-xs text-muted">{emptyLabel}</p>
       ) : (
         <div className="space-y-3">
           {entries.map(([key, count]) => {
@@ -79,6 +81,37 @@ function BreakdownCard({
     </section>
   );
 }
+
+const QUICK_ACTIONS = [
+  {
+    href: "/admin/features",
+    title: "Feature Controls",
+    desc: "Turn modules ON/OFF & approve upgrades",
+    icon: SlidersHorizontal,
+    tone: "bg-primary-soft text-primary",
+  },
+  {
+    href: "/admin/organizations",
+    title: "Businesses",
+    desc: "Plans, Online Pay & suspend/activate",
+    icon: Building2,
+    tone: "bg-emerald-50 text-emerald-700",
+  },
+  {
+    href: "/admin/audit-logs",
+    title: "Audit Logs",
+    desc: "Search & export platform actions",
+    icon: ScrollText,
+    tone: "bg-sky-50 text-sky-800",
+  },
+  {
+    href: "/admin/security",
+    title: "2FA & Security",
+    desc: "Protect Master Admin login",
+    icon: ShieldCheck,
+    tone: "bg-amber-50 text-amber-800",
+  },
+] as const;
 
 function AdminOverviewContent() {
   return (
@@ -149,37 +182,27 @@ function AdminOverviewContent() {
 
         return (
           <div className="space-y-5">
-            {/* Control Tower hero */}
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-admin-bg px-5 py-5 text-white sm:px-6">
+            {/* Light Executive Control Tower Hero */}
+            <div className="surface-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl border-primary/15 bg-gradient-to-br from-surface via-[#f8fcfa] to-primary-soft/60 px-5 py-5 sm:px-6">
               <div>
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                   <ShieldCheck className="h-3.5 w-3.5" />
                   Verified Admin Session · {enabledFlagsCount}/4 Features ON
                 </div>
-                <h2 className="mt-2 text-lg font-bold tracking-tight">SnapTech Control Tower</h2>
-                <p className="text-xs text-white/60">
-                  Control feature switches, tenant plans, online payments, and immutable audit logs.
+                <h2 className="mt-2.5 text-xl font-extrabold tracking-tight text-foreground">
+                  SnapTech Control Tower
+                </h2>
+                <p className="mt-0.5 text-xs text-muted sm:text-sm">
+                  Control feature switches, business plans, online payments, and audit logs in one place.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Link
-                  href="/admin/features"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-[#111315] transition-colors hover:bg-amber-300"
-                >
+                <Link href="/admin/features" className="btn-primary !h-9 !px-4 !text-xs">
                   <SlidersHorizontal className="h-3.5 w-3.5" />
                   Feature Controls
                 </Link>
-                <Link
-                  href="/admin/organizations"
-                  className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-white/85 transition-colors hover:bg-white/10"
-                >
-                  Businesses
-                </Link>
-                <Link
-                  href="/admin/audit-logs"
-                  className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-white/85 transition-colors hover:bg-white/10"
-                >
-                  Audit Logs
+                <Link href="/admin/organizations" className="btn-secondary !h-9 !px-4 !text-xs">
+                  Manage Businesses
                 </Link>
               </div>
             </div>
@@ -187,7 +210,7 @@ function AdminOverviewContent() {
             {pendingUpgrades > 0 && (
               <Link
                 href="/admin/features"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
               >
                 <span>
                   {pendingUpgrades} pending plan upgrade {pendingUpgrades === 1 ? "request" : "requests"} waiting for your approval.
@@ -198,11 +221,55 @@ function AdminOverviewContent() {
               </Link>
             )}
 
+            {/* Quick Admin Actions */}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {QUICK_ACTIONS.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Link
+                    key={action.href}
+                    href={action.href}
+                    className="surface-card group flex items-start gap-3 rounded-2xl p-4"
+                  >
+                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${action.tone}`}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-foreground group-hover:text-primary transition-colors">
+                        {action.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-muted">{action.desc}</p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* 6 Core Platform KPIs */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+              {stats.map((stat) => {
+                const Icon = stat.icon;
+                return (
+                  <Link key={stat.label} href={stat.href} className="surface-card rounded-2xl p-4 sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate text-xs font-semibold text-muted">{stat.label}</p>
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${stat.tone}`}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                    </div>
+                    <p className="mt-2.5 text-2xl font-extrabold text-foreground tabular-nums sm:text-3xl">
+                      {stat.value}
+                    </p>
+                  </Link>
+                );
+              })}
+            </div>
+
             {/* Live Feature Controls Strip */}
             <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-amber-600" />
+                  <SlidersHorizontal className="h-4 w-4 text-primary" />
                   <h2 className="text-sm font-bold text-foreground">Live Feature Switches</h2>
                 </div>
                 <Link
@@ -238,26 +305,6 @@ function AdminOverviewContent() {
                 })}
               </div>
             </section>
-
-            {/* 6 Core Platform KPIs */}
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-              {stats.map((stat) => {
-                const Icon = stat.icon;
-                return (
-                  <Link key={stat.label} href={stat.href} className="surface-card rounded-2xl p-4 sm:p-5">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-xs font-semibold text-muted">{stat.label}</p>
-                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${stat.tone}`}>
-                        <Icon className="h-4 w-4" />
-                      </span>
-                    </div>
-                    <p className="mt-2.5 text-2xl font-extrabold text-foreground tabular-nums sm:text-3xl">
-                      {stat.value}
-                    </p>
-                  </Link>
-                );
-              })}
-            </div>
 
             <div className="grid gap-5 lg:grid-cols-12">
               {/* Recent Signups */}
@@ -301,13 +348,13 @@ function AdminOverviewContent() {
                   <BreakdownCard
                     title="By Business Type"
                     entries={typeBreakdown}
-                    barClass="bg-amber-400"
+                    barClass="bg-primary"
                     emptyLabel="No breakdown data yet."
                   />
                   <BreakdownCard
                     title="By Active Plan"
                     entries={planBreakdown}
-                    barClass="bg-primary"
+                    barClass="bg-emerald-500"
                     emptyLabel="No plan data yet."
                   />
                 </div>
@@ -319,7 +366,8 @@ function AdminOverviewContent() {
                     <div>
                       <p className="text-xs font-semibold text-muted">Online Payments Enabled</p>
                       <p className="text-lg font-extrabold text-foreground tabular-nums">
-                        {onlinePayCount} <span className="text-xs font-medium text-muted">/ {allOrgs.length} businesses</span>
+                        {onlinePayCount}{" "}
+                        <span className="text-xs font-medium text-muted">/ {allOrgs.length} businesses</span>
                       </p>
                     </div>
                   </div>
@@ -374,13 +422,7 @@ function AdminOverviewContent() {
 
 export default function AdminPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-admin-bg text-xs text-white/70">
-          Verifying admin session...
-        </div>
-      }
-    >
+    <Suspense fallback={<AdminLoadingState />}>
       <AdminOverviewContent />
     </Suspense>
   );

@@ -37,9 +37,7 @@ export function MobileSidebarDrawer({
     };
   }, [open]);
 
-  const asideTheme = isAdmin
-    ? "bg-admin-bg text-white border-r border-white/10"
-    : "bg-surface text-foreground border-r border-border";
+  const asideTheme = "bg-surface text-foreground border-r border-border";
 
   const drawer =
     open && typeof document !== "undefined"
