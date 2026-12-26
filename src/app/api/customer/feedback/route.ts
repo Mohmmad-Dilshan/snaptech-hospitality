@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isSupabaseConfigured } from "@/config/env";
-import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
-import { hashQrToken } from "@/lib/qr/token";
+import { resolveActiveQrByToken } from "@/modules/qr/lookup";
 
 const feedbackSchema = z.object({
   token: z.string().trim().min(10),
@@ -37,16 +36,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const admin = createSupabaseAdminClient();
-  const tokenHash = hashQrToken(parsed.data.token);
-
-  const { data: qr } = await admin
-    .from("qr_codes")
-    .select("id, organization_id, outlet_id, status")
-    .eq("token_hash", tokenHash)
-    .eq("status", "active")
-    .maybeSingle();
-
+  const { admin, qr } = await resolveActiveQrByToken(parsed.data.token);
   if (!qr) {
     return NextResponse.json(
       { error: { code: "INVALID_QR", message: "This QR code is inactive or invalid." } },
@@ -69,7 +59,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // Prevent duplicate feedback submissions for the same order
   const { data: existing } = await admin
     .from("feedback")
     .select("id")
