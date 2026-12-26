@@ -6,6 +6,8 @@ export interface AuthenticatedMemberContext {
   email: string;
   organizationId: string | null;
   organizationName: string | null;
+  outletId: string | null;
+  outletName: string | null;
   roleKey: string | null;
 }
 
@@ -39,11 +41,30 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedMemberCont
     | undefined;
   const orgName = Array.isArray(orgRel) ? orgRel[0]?.name ?? null : orgRel?.name ?? null;
 
+  let outletId: string | null = null;
+  let outletName: string | null = null;
+
+  if (membership?.organization_id) {
+    const { data: outlet } = await supabase
+      .from("outlets")
+      .select("id, name")
+      .eq("organization_id", membership.organization_id)
+      .eq("is_active", true)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    outletId = outlet?.id ?? null;
+    outletName = outlet?.name ?? null;
+  }
+
   return {
     userId: user.id,
     email: user.email,
     organizationId: membership?.organization_id ?? null,
     organizationName: orgName,
+    outletId,
+    outletName,
     roleKey: membership?.role_key ?? null,
   };
 }
