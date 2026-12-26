@@ -2,18 +2,9 @@
 
 import { useRef, useState } from "react";
 import { BellRing, Check, Droplets, ReceiptText } from "lucide-react";
+import { CUSTOMER_COPY, type CustomerLang } from "@/lib/i18n/customer";
 
 type ServiceType = "waiter" | "bill" | "water";
-
-const SERVICE_BUTTONS: readonly {
-  type: ServiceType;
-  label: string;
-  icon: typeof BellRing;
-}[] = [
-  { type: "waiter", label: "Call Waiter", icon: BellRing },
-  { type: "bill", label: "Request Bill", icon: ReceiptText },
-  { type: "water", label: "Water", icon: Droplets },
-];
 
 function getNowMs(): number {
   return Date.now();
@@ -21,12 +12,21 @@ function getNowMs(): number {
 
 export function QuickServiceBar({
   token,
+  lang = "en",
 }: Readonly<{
   token: string;
+  lang?: CustomerLang;
 }>) {
+  const copy = CUSTOMER_COPY[lang];
   const [sending, setSending] = useState<ServiceType | null>(null);
   const cooldownUntilRef = useRef<number>(0);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const buttons: readonly { type: ServiceType; label: string; icon: typeof BellRing }[] = [
+    { type: "waiter", label: copy.callWaiter, icon: BellRing },
+    { type: "bill", label: copy.requestBill, icon: ReceiptText },
+    { type: "water", label: copy.water, icon: Droplets },
+  ];
 
   const sendRequest = async (requestType: ServiceType) => {
     const now = getNowMs();
@@ -64,7 +64,7 @@ export function QuickServiceBar({
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-3 gap-2">
-        {SERVICE_BUTTONS.map(({ type, label, icon: Icon }) => (
+        {buttons.map(({ type, label, icon: Icon }) => (
           <button
             key={type}
             type="button"
@@ -73,7 +73,7 @@ export function QuickServiceBar({
             className="flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-2.5 py-2.5 text-[11px] font-bold text-foreground shadow-xs transition-colors hover:border-primary/40 hover:bg-primary-soft/50 hover:text-primary disabled:opacity-60 sm:text-xs"
           >
             <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
-            <span className="truncate">{sending === type ? "Sending..." : label}</span>
+            <span className="truncate">{sending === type ? copy.sending : label}</span>
           </button>
         ))}
       </div>

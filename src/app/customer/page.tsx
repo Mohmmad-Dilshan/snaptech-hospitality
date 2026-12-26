@@ -6,7 +6,6 @@ import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { hashQrToken } from "@/lib/qr/token";
 import { isSupabaseConfigured } from "@/config/env";
 import { computeDiscountInfo } from "@/modules/menu/offers";
-import { QuickServiceBar } from "@/components/customer/quick-service-bar";
 import {
   CustomerMenuCart,
   type PublicMenuItem,
@@ -193,9 +192,12 @@ async function CustomerQrContent({
         </div>
       </header>
 
-      {showQuickService && <QuickServiceBar token={rawToken} />}
-
-      <CustomerMenuCart token={rawToken} items={items} tableLabel={qr.label} />
+      <CustomerMenuCart
+        token={rawToken}
+        items={items}
+        tableLabel={qr.label}
+        showQuickService={showQuickService}
+      />
     </div>
   );
 }
