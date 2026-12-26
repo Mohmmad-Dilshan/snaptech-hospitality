@@ -22,7 +22,7 @@ async function SavedQrList() {
 
   if (!data || data.length === 0) {
     return (
-      <div className="glass-panel rounded-3xl p-6 text-sm text-muted">
+      <div className="surface-panel rounded-2xl p-6 text-sm text-muted">
         No saved QR codes yet. Generate one above to store it in your workspace.
       </div>
     );
@@ -41,7 +41,7 @@ async function SavedQrList() {
 export default function QrPage() {
   return (
     <DashboardShell
-      sectionLabel="Workspace"
+      sectionLabel="Catalog"
       title="QR Codes"
       subtitle="Generate, print, revoke, or reactivate secure QR codes."
       navItems={BUSINESS_DASHBOARD_NAV}

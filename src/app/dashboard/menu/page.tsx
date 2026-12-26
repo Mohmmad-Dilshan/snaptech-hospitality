@@ -14,16 +14,16 @@ async function MenuLiveContent() {
 
   if (!ctx?.organizationId) {
     return (
-      <div className="glass-panel rounded-2xl p-6 space-y-3">
-        <h2 className="text-base font-semibold text-foreground">Workspace required</h2>
+      <div className="surface-panel rounded-2xl p-8 text-center space-y-3">
+        <h2 className="text-base font-bold text-foreground">Workspace required</h2>
         <p className="text-sm text-muted">
           Sign in and complete onboarding to create and manage your live outlet menu.
         </p>
-        <div className="flex gap-3">
-          <Link href="/login" className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white">
+        <div className="flex justify-center gap-3 pt-1">
+          <Link href="/login" className="btn-primary !py-2 !text-xs">
             Sign in
           </Link>
-          <Link href="/onboarding" className="rounded-full border border-border bg-white/80 px-4 py-2 text-xs font-medium text-foreground">
+          <Link href="/onboarding" className="btn-secondary !py-2 !text-xs">
             Onboarding
           </Link>
         </div>
@@ -67,13 +67,19 @@ async function MenuLiveContent() {
 export default function MenuPage() {
   return (
     <DashboardShell
-      sectionLabel="Workspace"
+      sectionLabel="Catalog"
       title="Menu Builder"
-      subtitle="Add dishes, photos, integer-paise prices, GST rates, and live availability."
+      subtitle="Add dishes, photos, GST rates, and toggle live availability."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/menu"
     >
-      <Suspense fallback={<div className="glass-panel rounded-2xl p-6 text-sm text-muted">Loading menu...</div>}>
+      <Suspense
+        fallback={
+          <div className="surface-panel rounded-2xl p-6 text-sm text-muted">
+            Loading menu...
+          </div>
+        }
+      >
         <MenuLiveContent />
       </Suspense>
     </DashboardShell>

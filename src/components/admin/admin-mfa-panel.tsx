@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/database/supabase/client";
 
 type MfaMode = "loading" | "enroll_idle" | "enroll_verify" | "challenge" | "verified";
@@ -97,13 +97,13 @@ export function AdminMfaPanel() {
   };
 
   return (
-    <div className="glass-panel mx-auto max-w-lg rounded-3xl p-7 space-y-5">
+    <div className="surface-panel mx-auto max-w-lg rounded-2xl p-7 space-y-5">
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-admin-bg text-amber-400">
           <ShieldCheck className="h-5 w-5" />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-foreground">Two-Factor Authentication (2FA)</h2>
+          <h2 className="text-base font-bold text-foreground">Two-Factor Authentication (2FA)</h2>
           <p className="text-xs text-muted">
             Protect Master Admin with Google Authenticator or Authy (TOTP).
           </p>
@@ -111,17 +111,25 @@ export function AdminMfaPanel() {
       </div>
 
       {error && (
-        <div role="alert" className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-2.5 text-sm text-danger">
+        <div role="alert" className="rounded-xl border border-danger/25 bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger">
           {error}
         </div>
       )}
 
-      {mode === "loading" && <p className="text-sm text-muted">Checking 2FA status...</p>}
+      {mode === "loading" && (
+        <div className="flex items-center gap-2 text-sm text-muted">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Checking 2FA status...
+        </div>
+      )}
 
       {mode === "verified" && (
-        <div className="rounded-2xl border border-success/30 bg-success/10 p-4 text-sm text-success font-medium">
-          2FA is enabled and verified for this session (AAL2). Password alone cannot access admin
-          controls anymore.
+        <div className="flex items-start gap-3 rounded-xl border border-success/25 bg-success/10 p-4 text-sm font-medium text-success">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+          <span>
+            2FA is enabled and verified for this session (AAL2). Password alone cannot access admin
+            controls.
+          </span>
         </div>
       )}
 
@@ -135,8 +143,9 @@ export function AdminMfaPanel() {
             type="button"
             disabled={busy}
             onClick={startEnroll}
-            className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60"
+            className="btn-dark"
           >
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {busy ? "Preparing..." : "Enable 2FA Authenticator"}
           </button>
         </div>
@@ -145,17 +154,20 @@ export function AdminMfaPanel() {
       {mode === "enroll_verify" && (
         <form onSubmit={verifyCode} className="space-y-4">
           <p className="text-sm text-muted">
-            Scan this QR code in Google Authenticator / Authy, then enter the 6-digit code below.
+            Scan this QR code in Google Authenticator or Authy, then enter the 6-digit code below.
           </p>
           {qrSvg && (
-            <div className="mx-auto w-fit rounded-2xl border border-border bg-white p-3">
+            <div className="mx-auto w-fit rounded-2xl border border-border bg-white p-3 shadow-xs">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qrSvg} alt="2FA setup QR code" className="h-44 w-44" />
             </div>
           )}
           {secret && (
             <p className="text-center text-xs text-muted">
-              Manual key: <code className="rounded bg-black/5 px-1.5 py-0.5">{secret}</code>
+              Manual key:{" "}
+              <code className="rounded bg-surface-subtle px-2 py-0.5 font-mono text-foreground">
+                {secret}
+              </code>
             </p>
           )}
           <input
@@ -164,14 +176,11 @@ export function AdminMfaPanel() {
             inputMode="numeric"
             maxLength={6}
             required
-            placeholder="Enter 6-digit OTP"
-            className="w-full rounded-xl border border-border bg-white/85 px-4 py-2.5 text-center text-lg tracking-widest outline-none focus:border-primary"
+            placeholder="000000"
+            className="input-field text-center font-mono text-lg tracking-[0.4em]"
           />
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60"
-          >
+          <button type="submit" disabled={busy} className="btn-dark w-full">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {busy ? "Verifying..." : "Verify & Activate 2FA"}
           </button>
         </form>
@@ -189,13 +198,10 @@ export function AdminMfaPanel() {
             maxLength={6}
             required
             placeholder="000000"
-            className="w-full rounded-xl border border-border bg-white/85 px-4 py-2.5 text-center text-lg tracking-widest outline-none focus:border-primary"
+            className="input-field text-center font-mono text-lg tracking-[0.4em]"
           />
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-full bg-primary py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-60"
-          >
+          <button type="submit" disabled={busy} className="btn-dark w-full">
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {busy ? "Verifying..." : "Unlock Master Admin"}
           </button>
         </form>

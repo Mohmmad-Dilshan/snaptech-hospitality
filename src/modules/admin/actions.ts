@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isSupabaseConfigured } from "@/config/env";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 
@@ -16,6 +17,9 @@ export interface PlatformAdminUser {
  * If the admin has enrolled a verified TOTP factor, strictly enforces AAL2 (2FA verified).
  */
 export async function getVerifiedPlatformAdmin(): Promise<PlatformAdminUser | null> {
+  if (!isSupabaseConfigured()) {
+    return null;
+  }
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },

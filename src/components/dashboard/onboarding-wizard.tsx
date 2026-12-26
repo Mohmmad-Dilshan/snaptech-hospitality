@@ -2,6 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import {
+  BedDouble,
+  Check,
+  ChefHat,
+  Coffee,
+  Croissant,
+  Loader2,
+  Palmtree,
+  UtensilsCrossed,
+} from "lucide-react";
 import { BUSINESS_TYPES, type BusinessType } from "@/config/app";
 import {
   generateOrganizationSlug,
@@ -13,13 +23,16 @@ import {
 } from "@/lib/validation/schemas";
 import { completeOnboardingAction } from "@/modules/organizations/actions";
 
-const BUSINESS_LABELS: Record<BusinessType, string> = {
-  cafe: "Cafe",
-  restaurant: "Restaurant",
-  hotel: "Hotel",
-  cloud_kitchen: "Cloud Kitchen",
-  bakery: "Bakery",
-  resort: "Resort",
+const BUSINESS_META: Record<
+  BusinessType,
+  { label: string; hint: string; icon: typeof Coffee }
+> = {
+  cafe: { label: "Cafe", hint: "Beverages, quick bites, counter & table QR", icon: Coffee },
+  restaurant: { label: "Restaurant", hint: "Dine-in floors, KDS tickets & GST billing", icon: UtensilsCrossed },
+  hotel: { label: "Hotel", hint: "Room QR portal, dining & guest requests", icon: BedDouble },
+  cloud_kitchen: { label: "Cloud Kitchen", hint: "Fast prep queue & menu catalog", icon: ChefHat },
+  bakery: { label: "Bakery", hint: "Fresh items, counter orders & billing", icon: Croissant },
+  resort: { label: "Resort", hint: "Multi-outlet dining & room service", icon: Palmtree },
 };
 
 export function OnboardingWizard() {
@@ -95,7 +108,7 @@ export function OnboardingWizard() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <ol className="grid gap-3 sm:grid-cols-4">
         {ONBOARDING_STEPS.map((item) => {
           const active = item.step === step;
@@ -103,104 +116,154 @@ export function OnboardingWizard() {
           return (
             <li
               key={item.key}
-              className={`rounded-lg border px-4 py-3 text-sm ${
+              className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm transition-colors ${
                 active
-                  ? "border-primary bg-primary/5"
+                  ? "border-primary bg-primary-soft/60"
                   : completed
-                    ? "border-success/40 bg-success/5"
-                    : "border-border bg-surface"
+                    ? "border-success/30 bg-surface"
+                    : "border-border bg-surface/70"
               }`}
             >
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Step {item.step}
+              <span
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                  active
+                    ? "bg-primary text-white"
+                    : completed
+                      ? "bg-success text-white"
+                      : "bg-surface-subtle text-muted"
+                }`}
+              >
+                {completed ? <Check className="h-3.5 w-3.5" /> : item.step}
+              </span>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  Step {item.step}
+                </div>
+                <div className="truncate text-xs font-semibold text-foreground">{item.title}</div>
               </div>
-              <div className="mt-0.5 font-medium text-foreground">{item.title}</div>
             </li>
           );
         })}
       </ol>
 
-      <div className="glass-panel rounded-2xl p-6">
+      <div className="surface-panel rounded-2xl p-6 sm:p-8">
         {error && (
           <div
             role="alert"
-            className="mb-4 rounded-lg border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-sm text-danger"
+            className="mb-5 rounded-xl border border-danger/25 bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger"
           >
             {error}
           </div>
         )}
 
         {step === 1 && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">Select your business type</h2>
-            <p className="text-sm text-muted">
-              Modules will adapt automatically based on your hospitality category.
-            </p>
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-foreground">
+                What kind of business are you running?
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                We tailor your navigation and operational workflows automatically.
+              </p>
+            </div>
             <div className="grid gap-3 sm:grid-cols-3">
-              {BUSINESS_TYPES.map((type) => (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => setBusinessType(type)}
-                  className={`rounded-lg border px-4 py-4 text-left text-sm font-medium transition-colors ${
-                    businessType === type
-                      ? "border-primary bg-primary/5 text-primary"
-                      : "border-border bg-background text-foreground hover:border-primary/40"
-                  }`}
-                >
-                  {BUSINESS_LABELS[type]}
-                </button>
-              ))}
+              {BUSINESS_TYPES.map((type) => {
+                const meta = BUSINESS_META[type];
+                const Icon = meta.icon;
+                const selected = businessType === type;
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setBusinessType(type)}
+                    className={`flex flex-col items-start rounded-2xl border p-4 text-left transition-all ${
+                      selected
+                        ? "border-primary bg-primary-soft/60 ring-1 ring-primary/20"
+                        : "border-border bg-surface hover:border-border-strong hover:bg-surface-subtle/40"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                        selected ? "bg-primary text-white" : "bg-surface-subtle text-foreground"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span className="mt-3 text-sm font-bold text-foreground">{meta.label}</span>
+                    <span className="mt-1 text-xs leading-relaxed text-muted">{meta.hint}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
         {step === 2 && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">Organization profile</h2>
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-foreground">
+                Organization profile
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Your isolated workspace name and contact details.
+              </p>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-foreground">Business name</label>
+                <label htmlFor="org-name" className="block text-xs font-semibold text-foreground">
+                  Business name
+                </label>
                 <input
+                  id="org-name"
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   placeholder="e.g. Brew & Craft Cafe"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5"
                 />
                 {orgName && (
-                  <p className="mt-1 text-xs text-muted">
-                    Workspace slug: <code>{generateOrganizationSlug(orgName)}</code>
+                  <p className="mt-1.5 text-xs text-muted">
+                    Workspace slug:{" "}
+                    <code className="rounded bg-surface-subtle px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                      {generateOrganizationSlug(orgName)}
+                    </code>
                   </p>
                 )}
               </div>
               <div>
-                <label className="block text-sm font-medium text-foreground">Business email</label>
+                <label htmlFor="org-email" className="block text-xs font-semibold text-foreground">
+                  Business email
+                </label>
                 <input
+                  id="org-email"
                   type="email"
                   value={businessEmail}
                   onChange={(e) => setBusinessEmail(e.target.value)}
                   placeholder="hello@business.in"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-foreground">Contact number</label>
+                <label htmlFor="org-phone" className="block text-xs font-semibold text-foreground">
+                  Contact number
+                </label>
                 <input
+                  id="org-phone"
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-foreground">
+                <label htmlFor="org-gstin" className="block text-xs font-semibold text-foreground">
                   GSTIN <span className="font-normal text-muted">(optional)</span>
                 </label>
                 <input
+                  id="org-gstin"
                   value={gstin}
                   onChange={(e) => setGstin(e.target.value.toUpperCase())}
                   placeholder="15-character GSTIN"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5 font-mono uppercase"
                 />
               </div>
             </div>
@@ -208,52 +271,72 @@ export function OnboardingWizard() {
         )}
 
         {step === 3 && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">First outlet</h2>
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-foreground">First outlet</h2>
+              <p className="mt-1 text-sm text-muted">
+                You can add more branches later from your workspace.
+              </p>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-sm font-medium text-foreground">Outlet name</label>
+                <label htmlFor="out-name" className="block text-xs font-semibold text-foreground">
+                  Outlet name
+                </label>
                 <input
+                  id="out-name"
                   value={outletName}
                   onChange={(e) => setOutletName(e.target.value)}
                   placeholder="Main Branch"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-foreground">Outlet code</label>
+                <label htmlFor="out-code" className="block text-xs font-semibold text-foreground">
+                  Outlet code
+                </label>
                 <input
+                  id="out-code"
                   value={outletCode}
                   onChange={(e) => setOutletCode(e.target.value.toUpperCase())}
                   placeholder="MAIN-01"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5 font-mono uppercase"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-foreground">Address</label>
+                <label htmlFor="out-addr" className="block text-xs font-semibold text-foreground">
+                  Address
+                </label>
                 <input
+                  id="out-addr"
                   value={outletAddress}
                   onChange={(e) => setOutletAddress(e.target.value)}
                   placeholder="Street address"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-foreground">City</label>
+                <label htmlFor="out-city" className="block text-xs font-semibold text-foreground">
+                  City
+                </label>
                 <input
+                  id="out-city"
                   value={outletCity}
                   onChange={(e) => setOutletCity(e.target.value)}
                   placeholder="City"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-foreground">State</label>
+                <label htmlFor="out-state" className="block text-xs font-semibold text-foreground">
+                  State
+                </label>
                 <input
+                  id="out-state"
                   value={outletState}
                   onChange={(e) => setOutletState(e.target.value)}
                   placeholder="State"
-                  className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm outline-none focus:border-primary"
+                  className="input-field mt-1.5"
                 />
               </div>
             </div>
@@ -261,34 +344,43 @@ export function OnboardingWizard() {
         )}
 
         {step === 4 && (
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">Review workspace details</h2>
-            <dl className="grid gap-3 rounded-lg border border-border bg-background p-4 text-sm sm:grid-cols-2">
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-lg font-bold tracking-tight text-foreground">
+                Review workspace details
+              </h2>
+              <p className="mt-1 text-sm text-muted">
+                Confirm your setup before launching your workspace.
+              </p>
+            </div>
+            <dl className="grid gap-4 rounded-2xl border border-border bg-background p-5 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-muted">Business type</dt>
-                <dd className="font-medium text-foreground">{BUSINESS_LABELS[businessType]}</dd>
+                <dt className="text-xs font-medium text-muted">Business type</dt>
+                <dd className="mt-0.5 font-semibold text-foreground">
+                  {BUSINESS_META[businessType].label}
+                </dd>
               </div>
               <div>
-                <dt className="text-muted">Organization</dt>
-                <dd className="font-medium text-foreground">{orgName || "—"}</dd>
+                <dt className="text-xs font-medium text-muted">Organization</dt>
+                <dd className="mt-0.5 font-semibold text-foreground">{orgName || "—"}</dd>
               </div>
               <div>
-                <dt className="text-muted">Email</dt>
-                <dd className="font-medium text-foreground">{businessEmail || "—"}</dd>
+                <dt className="text-xs font-medium text-muted">Email</dt>
+                <dd className="mt-0.5 font-semibold text-foreground">{businessEmail || "—"}</dd>
               </div>
               <div>
-                <dt className="text-muted">Phone</dt>
-                <dd className="font-medium text-foreground">{contactPhone || "—"}</dd>
+                <dt className="text-xs font-medium text-muted">Phone</dt>
+                <dd className="mt-0.5 font-semibold text-foreground">{contactPhone || "—"}</dd>
               </div>
               <div>
-                <dt className="text-muted">First outlet</dt>
-                <dd className="font-medium text-foreground">
+                <dt className="text-xs font-medium text-muted">First outlet</dt>
+                <dd className="mt-0.5 font-semibold text-foreground">
                   {outletName ? `${outletName} (${outletCode})` : "—"}
                 </dd>
               </div>
               <div>
-                <dt className="text-muted">Location</dt>
-                <dd className="font-medium text-foreground">
+                <dt className="text-xs font-medium text-muted">Location</dt>
+                <dd className="mt-0.5 font-semibold text-foreground">
                   {[outletCity, outletState].filter(Boolean).join(", ") || "—"}
                 </dd>
               </div>
@@ -296,10 +388,10 @@ export function OnboardingWizard() {
             {saveMessage && (
               <div
                 role="alert"
-                className={`rounded-lg border px-4 py-3 text-sm ${
+                className={`rounded-xl border px-4 py-3 text-sm font-medium ${
                   saveMessage.ok
-                    ? "border-success/30 bg-success/10 text-success"
-                    : "border-warning/40 bg-warning/10 text-foreground"
+                    ? "border-success/25 bg-success/10 text-success"
+                    : "border-warning/30 bg-warning/10 text-foreground"
                 }`}
               >
                 {saveMessage.text}
@@ -308,7 +400,7 @@ export function OnboardingWizard() {
           </div>
         )}
 
-        <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
           <button
             type="button"
             disabled={step === 1}
@@ -316,33 +408,27 @@ export function OnboardingWizard() {
               setError(null);
               setStep((prev) => Math.max(1, prev - 1));
             }}
-            className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground disabled:opacity-40"
+            className="btn-secondary disabled:opacity-40"
           >
             Back
           </button>
 
           {step < ONBOARDING_STEPS.length ? (
-            <button
-              type="button"
-              onClick={handleNext}
-              className="rounded-lg bg-primary px-5 py-2 text-sm font-medium text-white hover:bg-primary-dark"
-            >
+            <button type="button" onClick={handleNext} className="btn-primary">
               Continue
             </button>
           ) : (
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 disabled={submitting}
                 onClick={handleComplete}
-                className="rounded-lg bg-primary px-5 py-2 text-sm font-medium text-white hover:bg-primary-dark disabled:opacity-60"
+                className="btn-primary"
               >
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 {submitting ? "Creating..." : "Create workspace"}
               </button>
-              <Link
-                href="/dashboard"
-                className="rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium text-foreground hover:bg-background"
-              >
+              <Link href="/dashboard" className="btn-secondary">
                 Open dashboard
               </Link>
             </div>

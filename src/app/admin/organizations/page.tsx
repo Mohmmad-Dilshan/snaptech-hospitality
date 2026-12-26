@@ -14,12 +14,13 @@ async function OrganizationsContent() {
   const adminUser = await getVerifiedPlatformAdmin();
   if (!adminUser) {
     return (
-      <div className="glass-panel mx-auto max-w-lg rounded-3xl p-8 text-center space-y-4">
-        <ShieldAlert className="mx-auto h-8 w-8 text-warning" />
-        <h2 className="text-lg font-semibold text-foreground">Platform Admin Access Required</h2>
-        <Link href="/login" className="inline-flex rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white">
-          Sign in
-        </Link>
+      <div className="surface-panel mx-auto max-w-lg rounded-2xl p-8 text-center space-y-4">
+        <ShieldAlert className="mx-auto h-8 w-8 text-amber-600" />
+        <h2 className="text-lg font-bold text-foreground">Platform Admin Access Required</h2>
+        <div className="flex justify-center gap-2.5">
+          <Link href="/login" className="btn-dark !py-2 !text-xs">Sign in</Link>
+          <Link href="/admin/security" className="btn-primary !py-2 !text-xs">Verify 2FA</Link>
+        </div>
       </div>
     );
   }
@@ -48,12 +49,19 @@ export default function AdminOrganizationsPage() {
     <DashboardShell
       sectionLabel="Super Admin"
       title="Organizations"
-      subtitle="Search, review, suspend, or reactivate customer workspaces."
+      subtitle="Search, filter, suspend, or reactivate customer workspaces."
       navItems={SUPER_ADMIN_NAV}
       activeHref="/admin/organizations"
+      variant="admin"
       showTrialCard={false}
     >
-      <Suspense fallback={<div className="glass-panel rounded-2xl p-6 text-sm text-muted">Loading organizations...</div>}>
+      <Suspense
+        fallback={
+          <div className="surface-panel rounded-2xl p-6 text-sm text-muted">
+            Loading organizations...
+          </div>
+        }
+      >
         <OrganizationsContent />
       </Suspense>
     </DashboardShell>

@@ -1,37 +1,40 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 
 const BUSINESS_FORMATS = [
   {
     key: "cafe",
     label: "Cafes & QSR",
-    headline: "Faster table turns without extra staff.",
+    headline: "Turn tables faster with zero extra front-desk chaos.",
+    summary: "Built for fast-moving coffee shops, bakeries, and quick-service counters.",
     points: [
       "Print table QRs once — update prices and sold-out drinks anytime.",
-      "Zero app install for customers; opens in under 2 seconds in any mobile browser.",
-      "Accurate integer-paise GST billing with easy split checks.",
+      "Zero app install for customers; opens cleanly in any mobile browser.",
+      "Accurate integer-paise GST billing with Cash/UPI payment tracking.",
     ],
   },
   {
     key: "restaurant",
     label: "Restaurants",
-    headline: "Keep dining floor, kitchen, and cashier in sync.",
+    headline: "Keep dining floor, kitchen, and cashier perfectly in sync.",
+    summary: "Structured workflows for multi-section dine-in operations.",
     points: [
-      "Visual table status tracking (Available, Occupied, Reserved, Cleaning).",
-      "Dedicated Kitchen Display (KDS) separated from sensitive revenue reports.",
-      "Role-based access for owners, managers, cashiers, waiters, and kitchen staff.",
+      "Live table status tracking (Available, Occupied, Reserved, Cleaning).",
+      "Dedicated Kitchen Display (KDS) separated from sensitive revenue data.",
+      "Role-based permissions for owners, managers, cashiers, waiters, and kitchen staff.",
     ],
   },
   {
     key: "hotel",
     label: "Hotels & Resorts",
-    headline: "Simple QR guest services from one shared backend.",
+    headline: "Modern room QR dining & guest requests without legacy bloat.",
+    summary: "Run F&B and room service portals from one shared platform.",
     points: [
       "Unique room QR portals for food orders, towels, water, laundry, and maintenance.",
       "Clear guest request workflow from Submitted to Completed.",
-      "Housekeeping task coordination without buying bloated legacy software.",
+      "Housekeeping coordination built on the same tenant-isolated backend.",
     ],
   },
 ] as const;
@@ -41,7 +44,7 @@ export function FormatSelector() {
   const current = BUSINESS_FORMATS.find((f) => f.key === selected) ?? BUSINESS_FORMATS[0];
 
   return (
-    <div className="glass-panel rounded-3xl p-6 sm:p-8">
+    <div className="surface-panel rounded-2xl p-6 sm:p-8">
       <div className="flex flex-wrap justify-center gap-2">
         {BUSINESS_FORMATS.map((format) => {
           const active = format.key === selected;
@@ -50,10 +53,10 @@ export function FormatSelector() {
               key={format.key}
               type="button"
               onClick={() => setSelected(format.key)}
-              className={`rounded-full px-5 py-2 text-sm font-medium transition-all ${
+              className={`rounded-full px-5 py-2 text-xs font-semibold transition-all ${
                 active
-                  ? "bg-foreground text-white shadow-sm"
-                  : "bg-black/[0.04] text-muted hover:text-foreground"
+                  ? "bg-foreground text-white shadow-xs"
+                  : "border border-border bg-background text-muted hover:text-foreground"
               }`}
             >
               {format.label}
@@ -62,17 +65,23 @@ export function FormatSelector() {
         })}
       </div>
 
-      <div className="mx-auto mt-8 max-w-2xl text-center">
-        <h3 className="text-2xl font-semibold tracking-tight text-foreground">
-          {current.headline}
-        </h3>
-        <ul className="mt-6 space-y-3 text-left text-sm text-muted">
+      <div className="mx-auto mt-8 grid max-w-4xl items-center gap-6 md:grid-cols-12">
+        <div className="md:col-span-5 text-left">
+          <h3 className="text-2xl font-bold tracking-tight text-foreground">
+            {current.headline}
+          </h3>
+          <p className="mt-2 text-sm leading-relaxed text-muted">{current.summary}</p>
+        </div>
+
+        <ul className="space-y-2.5 md:col-span-7">
           {current.points.map((pt) => (
             <li
               key={pt}
-              className="flex items-start gap-3 rounded-2xl border border-border/60 bg-white/75 px-4 py-3 text-foreground"
+              className="flex items-start gap-3 rounded-xl border border-border bg-background/70 px-4 py-3 text-sm text-foreground"
             >
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+                <Check className="h-3 w-3" />
+              </span>
               <span>{pt}</span>
             </li>
           ))}
@@ -105,7 +114,7 @@ export function FaqAccordion() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <div className="mx-auto max-w-3xl divide-y divide-border/70 glass-panel overflow-hidden rounded-3xl">
+    <div className="mx-auto max-w-3xl divide-y divide-border surface-panel overflow-hidden rounded-2xl">
       {FAQS.map((item, index) => {
         const isOpen = openIndex === index;
         return (
@@ -113,12 +122,12 @@ export function FaqAccordion() {
             <button
               type="button"
               onClick={() => setOpenIndex(isOpen ? null : index)}
-              className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left text-sm font-semibold text-foreground hover:bg-white/60 transition-colors"
+              className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left text-sm font-semibold text-foreground hover:bg-background/60 transition-colors"
             >
               <span>{item.q}</span>
               <ChevronDown
-                className={`h-4 w-4 shrink-0 text-muted transition-transform ${
-                  isOpen ? "rotate-180" : ""
+                className={`h-4 w-4 shrink-0 text-muted transition-transform duration-150 ${
+                  isOpen ? "rotate-180 text-primary" : ""
                 }`}
               />
             </button>
