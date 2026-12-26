@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { hashQrToken } from "@/lib/qr/token";
 import { isSupabaseConfigured } from "@/config/env";
 import { computeDiscountInfo } from "@/modules/menu/offers";
+import { QuickServiceBar } from "@/components/customer/quick-service-bar";
 import {
   CustomerMenuCart,
   type PublicMenuItem,
@@ -17,6 +18,7 @@ type RawCustomerMenuRow = {
   description?: string | null;
   base_price_minor_units: number | string;
   compare_at_price_minor_units?: number | string | null;
+  tax_rate_basis_points?: number | null;
   dietary_type: string;
   prep_time_minutes?: number | null;
   badge_label?: string | null;
@@ -98,7 +100,7 @@ async function CustomerQrContent({
   const fullQuery = await admin
     .from("menu_items")
     .select(
-      "id, name, description, base_price_minor_units, compare_at_price_minor_units, dietary_type, prep_time_minutes, badge_label, is_featured, image_url, menu_categories(name)",
+      "id, name, description, base_price_minor_units, compare_at_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, badge_label, is_featured, image_url, menu_categories(name)",
     )
     .eq("organization_id", qr.organization_id)
     .eq("outlet_id", qr.outlet_id)
@@ -112,7 +114,7 @@ async function CustomerQrContent({
     const fallbackQuery = await admin
       .from("menu_items")
       .select(
-        "id, name, description, base_price_minor_units, dietary_type, prep_time_minutes, is_featured, image_url, menu_categories(name)",
+        "id, name, description, base_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, is_featured, image_url, menu_categories(name)",
       )
       .eq("organization_id", qr.organization_id)
       .eq("outlet_id", qr.outlet_id)
@@ -136,6 +138,7 @@ async function CustomerQrContent({
         item.compare_at_price_minor_units != null
           ? Number(item.compare_at_price_minor_units)
           : null,
+      taxRateBasisPoints: Number(item.tax_rate_basis_points ?? 500),
       dietaryType: item.dietary_type,
       prepTimeMinutes: Number(item.prep_time_minutes ?? 10),
       badgeLabel: item.badge_label ?? null,
@@ -147,6 +150,10 @@ async function CustomerQrContent({
   const offerCount = items.filter(
     (item) => computeDiscountInfo(item.basePriceMinorUnits, item.compareAtPriceMinorUnits).hasDiscount,
   ).length;
+  const showQuickService =
+    qr.resource_type === "table" ||
+    qr.resource_type === "room" ||
+    qr.resource_type === "reception";
 
   return (
     <div className="w-full max-w-xl space-y-4">
@@ -185,6 +192,8 @@ async function CustomerQrContent({
           )}
         </div>
       </header>
+
+      {showQuickService && <QuickServiceBar token={rawToken} />}
 
       <CustomerMenuCart token={rawToken} items={items} tableLabel={qr.label} />
     </div>

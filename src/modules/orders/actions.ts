@@ -108,3 +108,30 @@ export async function markOrderPaidAction(
   revalidatePath("/dashboard");
   return { ok: true, message: `Payment recorded via ${method.toUpperCase()}.` };
 }
+
+export async function resolveServiceRequestAction(
+  requestId: string,
+): Promise<OrderUpdateResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("table_service_requests")
+    .update({
+      status: "resolved",
+      resolved_by: ctx.userId,
+      resolved_at: new Date().toISOString(),
+    })
+    .eq("id", requestId)
+    .eq("organization_id", ctx.organizationId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidatePath("/dashboard/orders");
+  return { ok: true, message: "Service alert cleared." };
+}

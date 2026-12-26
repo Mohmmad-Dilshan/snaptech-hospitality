@@ -5,10 +5,17 @@ import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { addMinorUnits, toMinorUnits } from "@/lib/money";
 import { hashQrToken } from "@/lib/qr/token";
 import { calculateMenuLineTotal } from "@/modules/menu/pricing";
+import { formatCustomerOrderNotes } from "@/modules/orders/customer-notes";
 
 const customerOrderSchema = z.object({
   token: z.string().trim().min(10),
   idempotencyKey: z.string().regex(/^[a-zA-Z0-9_-]{16,128}$/),
+  customerName: z.string().trim().max(80).optional(),
+  customerPhone: z
+    .string()
+    .trim()
+    .max(20)
+    .optional(),
   notes: z.string().trim().max(300).optional(),
   items: z
     .array(
@@ -177,9 +184,14 @@ export async function POST(request: Request) {
       subtotal_minor_units: subtotal,
       tax_minor_units: taxTotal,
       total_minor_units: grandTotal,
-      customer_notes: parsed.data.notes ? `[${qr.label}] ${parsed.data.notes}` : `[${qr.label}]`,
+      customer_notes: formatCustomerOrderNotes({
+        qrLabel: qr.label,
+        customerName: parsed.data.customerName,
+        customerPhone: parsed.data.customerPhone,
+        notes: parsed.data.notes,
+      }),
     })
-    .select("id, order_number, status, total_minor_units")
+    .select("id, order_number, status, payment_status, total_minor_units, created_at, updated_at")
     .single();
 
   if (orderErr || !order) {
@@ -233,7 +245,18 @@ export async function POST(request: Request) {
         id: order.id,
         orderNumber: order.order_number,
         status: order.status,
+        paymentStatus: order.payment_status,
+        subtotalMinorUnits: subtotal,
+        taxMinorUnits: taxTotal,
         totalMinorUnits: Number(order.total_minor_units),
+        createdAt: order.created_at,
+        updatedAt: order.updated_at,
+        tableLabel: qr.label,
+        items: computedItems.map((it) => ({
+          itemName: it.itemName,
+          quantity: it.quantity,
+          lineTotalMinorUnits: it.lineTotalMinorUnits,
+        })),
       },
       duplicatePrevented: false,
     },

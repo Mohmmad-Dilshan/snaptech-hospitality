@@ -1,8 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
-  CheckCircle2,
   ChevronUp,
   Clock,
   Image as ImageIcon,
@@ -15,8 +14,12 @@ import {
   Tag,
   X,
 } from "lucide-react";
-import { formatINR } from "@/lib/money";
+import { calculateTaxMinorUnits, formatINR } from "@/lib/money";
 import { DietaryMark } from "@/components/shared/dietary-mark";
+import {
+  OrderTrackerCard,
+  type TrackedOrder,
+} from "@/components/customer/order-tracker-card";
 import { computeDiscountInfo } from "@/modules/menu/offers";
 
 export interface PublicMenuItem {
@@ -26,6 +29,7 @@ export interface PublicMenuItem {
   categoryName: string;
   basePriceMinorUnits: number;
   compareAtPriceMinorUnits: number | null;
+  taxRateBasisPoints: number;
   dietaryType: string;
   prepTimeMinutes: number;
   badgeLabel: string | null;
@@ -39,10 +43,8 @@ interface CustomerMenuCartProps {
   readonly tableLabel?: string;
 }
 
-interface PlacedOrderConfirmation {
-  orderNumber: string;
-  totalMinorUnits: number;
-  status: string;
+function getStorageKey(token: string): string {
+  return `snaptech_active_order_${token.slice(0, 16)}`;
 }
 
 function formatPriceShort(paise: number): string {
@@ -100,9 +102,28 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmation, setConfirmation] = useState<PlacedOrderConfirmation | null>(null);
+  const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
+  const [orderOverrideNo, setOrderOverrideNo] = useState<string | null | undefined>(undefined);
+  const [loadingSavedOrder, setLoadingSavedOrder] = useState(false);
+
+  const storedOrderNo = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        const stored = globalThis.localStorage.getItem(getStorageKey(token));
+        return stored && /^ORD-[A-Z0-9]{4,12}$/.test(stored) ? stored : null;
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const savedOrderNo = orderOverrideNo === undefined ? storedOrderNo : orderOverrideNo;
+  const setSavedOrderNo = (value: string | null) => setOrderOverrideNo(value);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(items.map((i) => i.categoryName))).sort((a, b) =>
@@ -156,13 +177,22 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
       .filter((entry) => entry.qty > 0);
   }, [items, cart]);
 
-  const { totalCount, subtotalMinorUnits, totalSavingsMinorUnits } = useMemo(() => {
+  const {
+    totalCount,
+    subtotalMinorUnits,
+    taxMinorUnits,
+    grandTotalMinorUnits,
+    totalSavingsMinorUnits,
+  } = useMemo(() => {
     let count = 0;
     let sum = 0;
+    let tax = 0;
     let saved = 0;
     for (const { item, qty } of cartItems) {
       count += qty;
-      sum += item.basePriceMinorUnits * qty;
+      const lineSub = item.basePriceMinorUnits * qty;
+      sum += lineSub;
+      tax += calculateTaxMinorUnits(lineSub, item.taxRateBasisPoints);
       const discount = computeDiscountInfo(
         item.basePriceMinorUnits,
         item.compareAtPriceMinorUnits,
@@ -171,7 +201,13 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
         saved += discount.savingsMinorUnits * qty;
       }
     }
-    return { totalCount: count, subtotalMinorUnits: sum, totalSavingsMinorUnits: saved };
+    return {
+      totalCount: count,
+      subtotalMinorUnits: sum,
+      taxMinorUnits: tax,
+      grandTotalMinorUnits: sum + tax,
+      totalSavingsMinorUnits: saved,
+    };
   }, [cartItems]);
 
   const changeQty = (id: string, delta: number) => {
@@ -186,6 +222,34 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     });
   };
 
+  const openSavedOrderTracker = async () => {
+    if (!savedOrderNo) return;
+    setLoadingSavedOrder(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams({ token, orderNumber: savedOrderNo });
+      const res = await fetch(`/api/customer/orders/status?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.order) {
+        setSavedOrderNo(null);
+        try {
+          globalThis.localStorage.removeItem(getStorageKey(token));
+        } catch {
+          // ignore
+        }
+        setError(data?.error?.message ?? "Active order could not be loaded.");
+        return;
+      }
+      setTrackedOrder(data.order as TrackedOrder);
+    } catch {
+      setError("Network error while loading your order status.");
+    } finally {
+      setLoadingSavedOrder(false);
+    }
+  };
+
   const placeOrder = async () => {
     setError(null);
     setPlacing(true);
@@ -198,6 +262,8 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
       const payload = {
         token,
         idempotencyKey,
+        customerName: customerName.trim() || undefined,
+        customerPhone: customerPhone.trim() || undefined,
         notes: notes.trim() || undefined,
         items: Object.entries(cart).map(([menuItemId, quantity]) => ({
           menuItemId,
@@ -215,7 +281,14 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
         setError(data?.error?.message ?? "Could not place your order.");
         return;
       }
-      setConfirmation(data.order as PlacedOrderConfirmation);
+      const nextOrder = data.order as TrackedOrder;
+      setTrackedOrder(nextOrder);
+      setSavedOrderNo(nextOrder.orderNumber);
+      try {
+        globalThis.localStorage.setItem(getStorageKey(token), nextOrder.orderNumber);
+      } catch {
+        // ignore storage errors
+      }
       setCart({});
       setNotes("");
       setCartOpen(false);
@@ -226,48 +299,39 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     }
   };
 
-  if (confirmation) {
+  if (trackedOrder) {
     return (
-      <div className="surface-panel rounded-3xl p-8 text-center space-y-5">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/10 text-success">
-          <CheckCircle2 className="h-8 w-8" />
-        </div>
-        <div>
-          <h2 className="text-xl font-extrabold tracking-tight text-foreground">
-            Order sent to kitchen!
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Sit back and relax — our team has received your order
-            {tableLabel ? ` for ${tableLabel}` : ""}.
-          </p>
-        </div>
-        <div className="mx-auto max-w-xs rounded-2xl border border-border bg-background p-4 text-sm space-y-2">
-          <div className="flex justify-between">
-            <span className="text-muted">Order #</span>
-            <span className="font-mono font-bold text-foreground">{confirmation.orderNumber}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-muted">Status</span>
-            <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-bold capitalize text-primary">
-              {confirmation.status}
-            </span>
-          </div>
-          <div className="flex justify-between border-t border-border pt-2.5 font-bold">
-            <span className="text-foreground">Total (incl. GST)</span>
-            <span className="text-foreground tabular-nums">
-              {formatINR(confirmation.totalMinorUnits)}
-            </span>
-          </div>
-        </div>
-        <button type="button" onClick={() => setConfirmation(null)} className="btn-primary !px-6">
-          Order more items
-        </button>
-      </div>
+      <OrderTrackerCard
+        token={token}
+        initialOrder={trackedOrder}
+        tableLabel={tableLabel}
+        onOrderMore={() => setTrackedOrder(null)}
+      />
     );
   }
 
   return (
     <div className="space-y-4 pb-32">
+      {/* Return-to-active-order banner */}
+      {savedOrderNo && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-soft px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-xs font-bold text-primary">Active order placed</p>
+            <p className="truncate font-mono text-[11px] font-semibold text-foreground">
+              {savedOrderNo}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingSavedOrder}
+            onClick={() => void openSavedOrderTracker()}
+            className="btn-primary !h-8 shrink-0 !px-3 !text-xs"
+          >
+            {loadingSavedOrder ? "Loading..." : "Track Order"}
+          </button>
+        </div>
+      )}
+
       {/* Today's Offers & Specials Strip */}
       {featuredOrOfferItems.length > 0 && !search.trim() && (
         <section className="space-y-2.5">
@@ -575,12 +639,45 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
               ))}
             </ul>
 
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <input
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Your name (optional)"
+                maxLength={80}
+                className="input-field !text-xs"
+              />
+              <input
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="Phone (optional)"
+                type="tel"
+                maxLength={20}
+                className="input-field !text-xs"
+              />
+            </div>
+
             <input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Note for kitchen (e.g. less spicy, no sugar)"
               className="input-field !text-xs"
             />
+
+            <div className="space-y-1.5 rounded-2xl border border-border bg-background px-3.5 py-3 text-xs">
+              <div className="flex justify-between text-muted tabular-nums">
+                <span>Item total</span>
+                <span>{formatINR(subtotalMinorUnits)}</span>
+              </div>
+              <div className="flex justify-between text-muted tabular-nums">
+                <span>GST</span>
+                <span>{formatINR(taxMinorUnits)}</span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-1.5 text-sm font-extrabold text-foreground tabular-nums">
+                <span>To pay</span>
+                <span>{formatINR(grandTotalMinorUnits)}</span>
+              </div>
+            </div>
 
             <button
               type="button"
@@ -591,7 +688,7 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
               {placing && <Loader2 className="h-4 w-4 animate-spin" />}
               {placing
                 ? "Sending to kitchen..."
-                : `Place order · ${formatINR(subtotalMinorUnits)} + GST`}
+                : `Place order · ${formatINR(grandTotalMinorUnits)}`}
             </button>
           </div>
         </dialog>
@@ -621,8 +718,8 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                     <ChevronUp className="h-3.5 w-3.5" />
                   </p>
                   <p className="text-base font-extrabold tabular-nums">
-                    {formatINR(subtotalMinorUnits)}{" "}
-                    <span className="text-[11px] font-normal text-white/60">+ GST</span>
+                    {formatINR(grandTotalMinorUnits)}{" "}
+                    <span className="text-[11px] font-normal text-white/60">incl. GST</span>
                   </p>
                 </div>
               </button>
