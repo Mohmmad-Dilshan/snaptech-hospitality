@@ -10,7 +10,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
-import { BrandMark } from "@/components/shared/brand-mark";
+import { BrandLogo } from "@/components/shared/brand-mark";
 import { PortalHeader } from "@/components/shared/portal-header";
 import { InteractiveProductPreview } from "@/components/marketing/interactive-preview";
 import { FaqAccordion, FormatSelector } from "@/components/marketing/faq-accordion";
@@ -330,9 +330,8 @@ export default function HomePage() {
       <footer className="border-t border-border bg-surface py-10">
         <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:grid-cols-4 sm:px-6">
           <div className="sm:col-span-2">
-            <Link href="/" className="flex items-center gap-2.5">
-              <BrandMark size="sm" />
-              <span className="text-sm font-bold text-foreground">{APP_CONFIG.brand}</span>
+            <Link href="/" className="inline-flex w-fit items-center" aria-label="Snaptech Home">
+              <BrandLogo size="sm" />
             </Link>
             <p className="mt-3 max-w-xs text-xs leading-relaxed text-muted">
               Cloud hospitality operating system for cafes, restaurants, and hotels across India.
