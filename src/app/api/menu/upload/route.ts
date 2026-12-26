@@ -147,17 +147,25 @@ export async function POST(request: Request) {
   const objectPath = `${ctx.organizationId}/${randomUUID()}.${ext}`;
   const admin = createSupabaseAdminClient();
 
-  try {
-    await ensureMenuImagesBucket(admin);
-  } catch {
-    // Proceed — upload call below will report an explicit error if bucket still cannot be created.
-  }
-
-  const { error: uploadErr } = await admin.storage.from(BUCKET).upload(objectPath, buffer, {
+  let { error: uploadErr } = await admin.storage.from(BUCKET).upload(objectPath, buffer, {
     contentType: entry.type,
     cacheControl: "31536000",
     upsert: false,
   });
+
+  if (uploadErr?.message.toLowerCase().includes("bucket")) {
+    try {
+      await ensureMenuImagesBucket(admin);
+      const retry = await admin.storage.from(BUCKET).upload(objectPath, buffer, {
+        contentType: entry.type,
+        cacheControl: "31536000",
+        upsert: false,
+      });
+      uploadErr = retry.error;
+    } catch {
+      // Keep original uploadErr below.
+    }
+  }
 
   if (uploadErr) {
     return NextResponse.json(
