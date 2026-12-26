@@ -42,7 +42,7 @@ export function DashboardShell({
     : "bg-surface text-foreground border-r border-border";
 
   return (
-    <div className="min-h-screen flex bg-background">
+    <div className="min-h-screen flex bg-background overflow-x-clip">
       <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 lg:flex lg:flex-col ${sidebarTheme}`}>
         <SidebarContent
           navItems={navItems}
@@ -112,7 +112,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

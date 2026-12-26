@@ -87,6 +87,42 @@ describe("QR opaque tokens", () => {
   });
 });
 
+describe("Wi-Fi QR payloads", async () => {
+  const {
+    buildWifiQrPayload,
+    escapeWifiField,
+    isWifiQrPayload,
+    parseWifiQrPayload,
+  } = await import("../src/lib/qr/wifi.ts");
+
+  it("escapes special characters and round-trips WPA payloads", () => {
+    assert.equal(escapeWifiField('A;B:C,D"E\\F'), 'A\\;B\\:C\\,D\\"E\\\\F');
+    const payload = buildWifiQrPayload({
+      ssid: "Cafe:Guest;5G",
+      password: "pass,word\\1",
+      security: "WPA",
+      hidden: true,
+    });
+    assert.equal(isWifiQrPayload(payload), true);
+    assert.deepEqual(parseWifiQrPayload(payload), {
+      ssid: "Cafe:Guest;5G",
+      password: "pass,word\\1",
+      security: "WPA",
+      hidden: true,
+    });
+  });
+
+  it("omits password field for open networks", () => {
+    const payload = buildWifiQrPayload({
+      ssid: "LobbyFreeWiFi",
+      password: "ignored",
+      security: "nopass",
+    });
+    assert.equal(payload, "WIFI:T:nopass;S:LobbyFreeWiFi;;");
+    assert.equal(isWifiQrPayload("https://example.com/customer?token=abc"), false);
+  });
+});
+
 describe("Subscription entitlements", () => {
   it("enforces module access and quota limits server-side", () => {
     const free = DEFAULT_PLAN_DEFINITIONS.find((p) => p.code === "free")!;

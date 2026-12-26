@@ -6,6 +6,13 @@ import {
   hashQrToken,
 } from "@/lib/qr/token";
 
+import {
+  buildWifiQrPayload,
+  isWifiQrPayload,
+  parseWifiQrPayload,
+  type WifiQrConfig,
+} from "@/lib/qr/wifi";
+
 export const QR_RESOURCE_TYPES = [
   "table",
   "room",
@@ -22,6 +29,8 @@ export type QrResourceType = (typeof QR_RESOURCE_TYPES)[number];
 export interface GeneratedQrArtifact {
   tokenHash: string;
   scanUrl: string;
+  payloadKind: "url" | "wifi";
+  wifiDetails?: Omit<WifiQrConfig, "password"> & { hasPassword: boolean; password?: string };
   svg: string;
   pngDataUrl: string;
   resourceType: QrResourceType;
@@ -62,18 +71,9 @@ export function buildCustomerQrUrl(baseUrl: string, opaqueToken: string): string
   return `${cleanBase}/customer?token=${encodeURIComponent(opaqueToken)}`;
 }
 
-export async function renderQrArtifactFromToken(params: {
-  baseUrl: string;
-  resourceType: QrResourceType;
-  label: string;
-  opaqueToken: string;
-}): Promise<GeneratedQrArtifact> {
-  const tokenHash = hashQrToken(params.opaqueToken);
-  const scanUrl = buildCustomerQrUrl(params.baseUrl, params.opaqueToken);
-  const secret = getQrEncryptionSecret();
-
+async function renderQrMatrix(content: string): Promise<{ svg: string; pngDataUrl: string }> {
   const [svg, pngDataUrl] = await Promise.all([
-    QRCode.toString(scanUrl, {
+    QRCode.toString(content, {
       type: "svg",
       errorCorrectionLevel: "M",
       margin: 2,
@@ -82,7 +82,7 @@ export async function renderQrArtifactFromToken(params: {
         light: "#FFFFFF",
       },
     }),
-    QRCode.toDataURL(scanUrl, {
+    QRCode.toDataURL(content, {
       errorCorrectionLevel: "M",
       width: 512,
       margin: 2,
@@ -92,10 +92,37 @@ export async function renderQrArtifactFromToken(params: {
       },
     }),
   ]);
+  return { svg, pngDataUrl };
+}
+
+export async function renderQrArtifactFromToken(params: {
+  baseUrl: string;
+  resourceType: QrResourceType;
+  label: string;
+  opaqueToken: string;
+}): Promise<GeneratedQrArtifact> {
+  const isWifi = isWifiQrPayload(params.opaqueToken);
+  const parsedWifi = isWifi ? parseWifiQrPayload(params.opaqueToken) : null;
+  const content = isWifi
+    ? params.opaqueToken
+    : buildCustomerQrUrl(params.baseUrl, params.opaqueToken);
+  const tokenHash = hashQrToken(params.opaqueToken);
+  const secret = getQrEncryptionSecret();
+  const { svg, pngDataUrl } = await renderQrMatrix(content);
 
   return {
     tokenHash,
-    scanUrl,
+    scanUrl: content,
+    payloadKind: isWifi ? "wifi" : "url",
+    wifiDetails: parsedWifi
+      ? {
+          ssid: parsedWifi.ssid,
+          security: parsedWifi.security,
+          hidden: parsedWifi.hidden,
+          hasPassword: Boolean(parsedWifi.password),
+          password: parsedWifi.password,
+        }
+      : undefined,
     svg,
     pngDataUrl,
     resourceType: params.resourceType,
@@ -108,7 +135,16 @@ export async function generateSecureQrArtifact(params: {
   baseUrl: string;
   resourceType: QrResourceType;
   label: string;
+  wifi?: WifiQrConfig;
 }): Promise<GeneratedQrArtifact> {
-  const opaqueToken = generateOpaqueQrToken(24);
-  return renderQrArtifactFromToken({ ...params, opaqueToken });
+  const payload =
+    params.resourceType === "wifi" && params.wifi
+      ? buildWifiQrPayload(params.wifi)
+      : generateOpaqueQrToken(24);
+  return renderQrArtifactFromToken({
+    baseUrl: params.baseUrl,
+    resourceType: params.resourceType,
+    label: params.label,
+    opaqueToken: payload,
+  });
 }
