@@ -6,12 +6,22 @@ import { rupeesToPaise } from "@/lib/money";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 
+const safeImageUrlSchema = z
+  .string()
+  .trim()
+  .optional()
+  .refine(
+    (val) => !val || val.startsWith("https://") || val.startsWith("http://"),
+    "Image URL must start with https:// or http://",
+  );
+
 const createMenuItemSchema = z.object({
   name: z.string().trim().min(2, "Item name is required.").max(100),
   categoryName: z.string().trim().min(2, "Category name is required.").max(60),
   priceRupees: z.coerce.number().min(0, "Price must be 0 or higher.").max(100000),
   dietaryType: z.enum(["veg", "non_veg", "egg", "vegan"]).default("veg"),
   description: z.string().trim().max(300).optional(),
+  imageUrl: safeImageUrlSchema,
   gstPercent: z.coerce.number().min(0).max(28).default(5),
 });
 
@@ -38,6 +48,7 @@ export async function createMenuItemAction(
     priceRupees: formData.get("priceRupees"),
     dietaryType: formData.get("dietaryType") || "veg",
     description: formData.get("description") || undefined,
+    imageUrl: formData.get("imageUrl") || undefined,
     gstPercent: formData.get("gstPercent") || 5,
   });
 
@@ -50,7 +61,6 @@ export async function createMenuItemAction(
 
   const supabase = await createSupabaseServerClient();
 
-  // Ensure default menu exists for this outlet
   let { data: menu } = await supabase
     .from("menus")
     .select("id")
@@ -78,7 +88,6 @@ export async function createMenuItemAction(
     menu = createdMenu;
   }
 
-  // Ensure category exists
   let { data: category } = await supabase
     .from("menu_categories")
     .select("id")
@@ -111,6 +120,7 @@ export async function createMenuItemAction(
     category_id: category.id,
     name: parsed.data.name,
     description: parsed.data.description || null,
+    image_url: parsed.data.imageUrl || null,
     base_price_minor_units: rupeesToPaise(parsed.data.priceRupees),
     tax_rate_basis_points: Math.round(parsed.data.gstPercent * 100),
     dietary_type: parsed.data.dietaryType,

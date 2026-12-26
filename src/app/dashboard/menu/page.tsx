@@ -20,10 +20,10 @@ async function MenuLiveContent() {
           Sign in and complete onboarding to create and manage your live outlet menu.
         </p>
         <div className="flex gap-3">
-          <Link href="/login" className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white">
+          <Link href="/login" className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white">
             Sign in
           </Link>
-          <Link href="/onboarding" className="rounded-xl border border-border bg-white/80 px-4 py-2 text-xs font-medium text-foreground">
+          <Link href="/onboarding" className="rounded-full border border-border bg-white/80 px-4 py-2 text-xs font-medium text-foreground">
             Onboarding
           </Link>
         </div>
@@ -35,7 +35,7 @@ async function MenuLiveContent() {
   const { data } = await supabase
     .from("menu_items")
     .select(
-      "id, name, base_price_minor_units, dietary_type, tax_rate_basis_points, is_available, menu_categories(name)",
+      "id, name, base_price_minor_units, dietary_type, tax_rate_basis_points, image_url, is_available, menu_categories(name)",
     )
     .eq("organization_id", ctx.organizationId)
     .order("created_at", { ascending: false });
@@ -56,6 +56,7 @@ async function MenuLiveContent() {
       basePriceMinorUnits: Number(row.base_price_minor_units),
       dietaryType: row.dietary_type,
       taxRateBasisPoints: row.tax_rate_basis_points,
+      imageUrl: row.image_url,
       isAvailable: row.is_available,
     };
   });
@@ -67,8 +68,8 @@ export default function MenuPage() {
   return (
     <DashboardShell
       sectionLabel="Workspace"
-      title="Digital Menu Builder"
-      subtitle="Add dishes, set integer-paise prices, GST rates, and live availability."
+      title="Menu Builder"
+      subtitle="Add dishes, photos, integer-paise prices, GST rates, and live availability."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/menu"
     >
