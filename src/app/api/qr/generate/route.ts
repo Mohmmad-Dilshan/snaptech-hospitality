@@ -13,6 +13,29 @@ const generateQrRequestSchema = z.object({
   resourceType: z.enum(QR_RESOURCE_TYPES),
 });
 
+function resolveLiveBaseUrl(request: Request): string {
+  const configured = getPublicEnv().NEXT_PUBLIC_APP_URL;
+  const isLocalConfigured =
+    configured.includes("localhost") || configured.includes("127.0.0.1");
+
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  const forwardedProto = request.headers.get("x-forwarded-proto") ?? "https";
+  if (forwardedHost && !forwardedHost.includes("localhost")) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+
+  const requestOrigin = new URL(request.url).origin;
+  if (isLocalConfigured && !requestOrigin.includes("localhost")) {
+    return requestOrigin;
+  }
+
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+
+  return configured;
+}
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -50,9 +73,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const env = getPublicEnv();
   const artifact = await generateSecureQrArtifact({
-    baseUrl: env.NEXT_PUBLIC_APP_URL,
+    baseUrl: resolveLiveBaseUrl(request),
     resourceType: parsed.data.resourceType,
     label: parsed.data.label,
   });
