@@ -1,10 +1,11 @@
 "use client";
 
 import { useActionState, useTransition } from "react";
-import { Image as ImageIcon } from "lucide-react";
+import { Image as ImageIcon, Trash2 } from "lucide-react";
 import { formatINR } from "@/lib/money";
 import {
   createMenuItemAction,
+  deleteMenuItemAction,
   toggleMenuItemAvailabilityAction,
   type ActionResult,
 } from "@/modules/menu/actions";
@@ -203,22 +204,37 @@ export function MenuBuilder({ items }: { items: LiveMenuItemRow[] }) {
                     {item.categoryName} · {formatINR(item.basePriceMinorUnits)} · GST{" "}
                     {item.taxRateBasisPoints / 100}%
                   </p>
-                  <button
-                    type="button"
-                    disabled={toggling}
-                    onClick={() =>
-                      startTransition(async () => {
-                        await toggleMenuItemAvailabilityAction(item.id, !item.isAvailable);
-                      })
-                    }
-                    className={`mt-2 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                      item.isAvailable
-                        ? "border-success/30 bg-success/10 text-success"
-                        : "border-danger/30 bg-danger/10 text-danger"
-                    }`}
-                  >
-                    {item.isAvailable ? "Available" : "Unavailable"}
-                  </button>
+                  <div className="mt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={toggling}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await toggleMenuItemAvailabilityAction(item.id, !item.isAvailable);
+                        })
+                      }
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                        item.isAvailable
+                          ? "border-success/30 bg-success/10 text-success"
+                          : "border-danger/30 bg-danger/10 text-danger"
+                      }`}
+                    >
+                      {item.isAvailable ? "Available" : "Unavailable"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${item.name}`}
+                      disabled={toggling}
+                      onClick={() =>
+                        startTransition(async () => {
+                          await deleteMenuItemAction(item.id);
+                        })
+                      }
+                      className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-border bg-white/70 text-muted hover:border-danger/40 hover:text-danger transition-colors"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}

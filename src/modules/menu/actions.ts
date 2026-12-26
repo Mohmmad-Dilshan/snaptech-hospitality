@@ -159,3 +159,27 @@ export async function toggleMenuItemAvailabilityAction(
   revalidatePath("/dashboard/menu");
   return { ok: true, message: "Availability updated." };
 }
+
+export async function deleteMenuItemAction(
+  itemId: string,
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("menu_items")
+    .delete()
+    .eq("id", itemId)
+    .eq("organization_id", ctx.organizationId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidatePath("/dashboard/menu");
+  revalidatePath("/dashboard");
+  return { ok: true, message: "Item deleted from menu." };
+}
