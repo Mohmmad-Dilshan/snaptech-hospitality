@@ -1,52 +1,67 @@
+import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import {
+  InventoryManager,
+  type InventoryItemRow,
+} from "@/components/dashboard/inventory-manager";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
+import { createSupabaseServerClient } from "@/lib/database/supabase/server";
+import { getAuthenticatedContext } from "@/modules/auth/session";
 
-const RULES = [
-  "Every stock adjustment is recorded with a complete audit trail.",
-  "Quantities stay protected from accidental negative deductions.",
-  "Low-stock alerts trigger automatically when supplies hit reorder thresholds.",
-  "Corrections use clear reversal entries so inventory counts remain accurate.",
-];
+async function InventoryLiveContent() {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return (
+      <div className="surface-panel rounded-2xl p-8 text-center space-y-3">
+        <h2 className="text-base font-bold text-foreground">Sign in to manage inventory</h2>
+        <p className="text-sm text-muted">
+          Track kitchen supplies, stock counts, and low-stock alerts for your venue.
+        </p>
+        <Link href="/login" className="btn-primary !py-2 !text-xs">
+          Sign in
+        </Link>
+      </div>
+    );
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("inventory_items")
+    .select("id, name, unit, quantity_on_hand, reorder_threshold")
+    .eq("organization_id", ctx.organizationId)
+    .order("name", { ascending: true })
+    .limit(200);
+
+  const items: InventoryItemRow[] = (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    unit: row.unit,
+    quantityOnHand: Number(row.quantity_on_hand ?? 0),
+    reorderThreshold: Number(row.reorder_threshold ?? 0),
+  }));
+
+  return <InventoryManager items={items} />;
+}
 
 export default function InventoryPage() {
   return (
     <DashboardShell
-      sectionLabel="Management"
+      sectionLabel="Business"
       title="Inventory"
-      subtitle="Track ingredients, suppliers, stock movements, and low-stock alerts."
+      subtitle="Add ingredients, update stock in one tap, and catch low-stock alerts early."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/inventory"
     >
-      <div className="surface-panel rounded-2xl p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-bold text-foreground">No inventory items yet</h2>
-            <p className="mt-1 text-sm text-muted">
-              Ledger rules and database tables are ready for auditable ingredient tracking.
-            </p>
+      <Suspense
+        fallback={
+          <div className="surface-panel rounded-2xl p-6 text-sm text-muted">
+            Loading inventory...
           </div>
-          <Link href="/dashboard/menu" className="btn-secondary !py-2 !text-xs">
-            Manage menu items
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {RULES.map((rule) => (
-            <li
-              key={rule}
-              className="flex items-start gap-2.5 rounded-xl border border-border bg-background/60 px-4 py-3 text-sm text-foreground"
-            >
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
-                <Check className="h-3 w-3" />
-              </span>
-              <span>{rule}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+        }
+      >
+        <InventoryLiveContent />
+      </Suspense>
     </DashboardShell>
   );
 }

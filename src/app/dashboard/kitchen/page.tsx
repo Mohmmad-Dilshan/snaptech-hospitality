@@ -59,7 +59,7 @@ export default function KitchenPage() {
     <DashboardShell
       sectionLabel="Operations"
       title="Kitchen Display"
-      subtitle="Tablet-ready prep lanes with zero financial data exposure."
+      subtitle="Live prep board for your kitchen team — prices and bills stay hidden."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/kitchen"
     >
@@ -67,8 +67,8 @@ export default function KitchenPage() {
         <div className="flex items-center gap-2.5 rounded-xl border border-primary/20 bg-primary-soft px-4 py-3 text-xs font-medium text-foreground">
           <Shield className="h-4 w-4 shrink-0 text-primary" />
           <span>
-            Least-privilege view: kitchen staff see only items, quantities, and notes — never
-            revenue, GST totals, or billing settings.
+            Kitchen-safe screen: chefs see only dishes, quantities, and notes — revenue and bills
+            stay private.
           </span>
         </div>
 

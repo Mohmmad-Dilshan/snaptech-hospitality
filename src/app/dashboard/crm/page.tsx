@@ -1,26 +1,66 @@
-import { HeartHandshake } from "lucide-react";
+import { Suspense } from "react";
+import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import { CrmGuestsView } from "@/components/dashboard/crm-guests-view";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
+import { createSupabaseServerClient } from "@/lib/database/supabase/server";
+import { getAuthenticatedContext } from "@/modules/auth/session";
+import { buildGuestDirectory } from "@/modules/crm/parse-guests";
+
+async function CrmLiveContent() {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return (
+      <div className="surface-panel rounded-2xl p-8 text-center space-y-3">
+        <h2 className="text-base font-bold text-foreground">Sign in to view customers</h2>
+        <p className="text-sm text-muted">
+          Guest visit history and repeat customers are built automatically from your QR orders.
+        </p>
+        <Link href="/login" className="btn-primary !py-2 !text-xs">
+          Sign in
+        </Link>
+      </div>
+    );
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("orders")
+    .select("total_minor_units, status, customer_notes, created_at")
+    .eq("organization_id", ctx.organizationId)
+    .order("created_at", { ascending: false })
+    .limit(500);
+
+  const guests = buildGuestDirectory(
+    (data ?? []).map((row) => ({
+      totalMinorUnits: Number(row.total_minor_units ?? 0),
+      status: row.status,
+      customerNotes: row.customer_notes,
+      createdAt: row.created_at,
+    })),
+  );
+
+  return <CrmGuestsView guests={guests} />;
+}
 
 export default function CrmPage() {
   return (
     <DashboardShell
-      sectionLabel="Management"
-      title="Customers & Feedback"
-      subtitle="Customer profiles, visit history, loyalty consent, and guest feedback."
+      sectionLabel="Business"
+      title="Customers"
+      subtitle="See repeat guests, phone numbers, visit counts, and total spend."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/crm"
     >
-      <div className="surface-panel rounded-2xl p-10 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-          <HeartHandshake className="h-6 w-6" />
-        </div>
-        <h2 className="mt-4 text-base font-bold text-foreground">No customer records yet</h2>
-        <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
-          Guest profiles and communication preferences are collected only with explicit customer
-          consent across WhatsApp, email, and loyalty programs.
-        </p>
-      </div>
+      <Suspense
+        fallback={
+          <div className="surface-panel rounded-2xl p-6 text-sm text-muted">
+            Loading customers...
+          </div>
+        }
+      >
+        <CrmLiveContent />
+      </Suspense>
     </DashboardShell>
   );
 }
