@@ -15,6 +15,7 @@ interface DashboardShellProps {
   subtitle: string;
   navItems: readonly SidebarNavItem[];
   activeHref: string;
+  showTrialCard?: boolean;
   children: React.ReactNode;
 }
 
@@ -38,6 +39,7 @@ export function DashboardShell({
   subtitle,
   navItems,
   activeHref,
+  showTrialCard = true,
   children,
 }: DashboardShellProps) {
   const grouped = groupNavItems(navItems);
@@ -82,20 +84,22 @@ export function DashboardShell({
           ))}
         </nav>
 
-        <div className="border-t border-border/60 p-3">
-          <Link
-            href="/dashboard/subscription"
-            className="block rounded-2xl border border-primary/15 bg-primary/[0.06] p-3 hover:bg-primary/10 transition-colors"
-          >
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
-              <Sparkles className="h-3.5 w-3.5" />
-              30-Day Free Trial
-            </div>
-            <p className="mt-1 text-[11px] leading-snug text-muted">
-              All features unlocked for your first month.
-            </p>
-          </Link>
-        </div>
+        {showTrialCard && (
+          <div className="border-t border-border/60 p-3">
+            <Link
+              href="/dashboard/subscription"
+              className="block rounded-2xl border border-primary/15 bg-primary/[0.06] p-3 hover:bg-primary/10 transition-colors"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+                <Sparkles className="h-3.5 w-3.5" />
+                30-Day Free Trial
+              </div>
+              <p className="mt-1 text-[11px] leading-snug text-muted">
+                All features unlocked for your first month.
+              </p>
+            </Link>
+          </div>
+        )}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

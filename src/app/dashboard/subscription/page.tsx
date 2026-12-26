@@ -18,7 +18,7 @@ export default function SubscriptionPage() {
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
               <Sparkles className="h-3.5 w-3.5" />
-              30-Day Free Trial Active
+              30-Day Free Trial Included
             </div>
             <h2 className="mt-3 text-xl font-semibold tracking-tight text-foreground">
               All features are free for your first month.
@@ -47,7 +47,7 @@ export default function SubscriptionPage() {
                 <ul className="mt-4 space-y-2 text-xs text-muted">
                   <li className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 text-success" />
-                    Up to {plan.maxOutlets} outlet(s)
+                    Up to {plan.maxOutlets} {plan.maxOutlets === 1 ? "outlet" : "outlets"}
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 text-success" />
