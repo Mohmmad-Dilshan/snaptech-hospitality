@@ -217,7 +217,8 @@ export function HotelRoomsManager({
             {filtered.map((room) => {
               const currentMeta =
                 ROOM_STATUS_OPTIONS.find((s) => s.value === room.status) ?? ROOM_STATUS_OPTIONS[0];
-              const qrHref = `/dashboard/qr?type=room&label=${encodeURIComponent(`Room ${room.roomNumber}`)}`;
+              const roomLabel = `Room ${room.roomNumber}`;
+              const qrHref = `/dashboard/qr?type=room&label=${encodeURIComponent(roomLabel)}`;
 
               return (
                 <div

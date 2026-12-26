@@ -12,7 +12,7 @@ import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { formatINR } from "@/lib/money";
 import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
 
-async function AdminOverviewContent() {
+function AdminOverviewContent() {
   return (
     <AdminShellGate
       title="Platform Overview"

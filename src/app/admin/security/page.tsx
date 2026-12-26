@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { AdminShellGate } from "@/components/admin/admin-shell-gate";
 import { AdminMfaPanel } from "@/components/admin/admin-mfa-panel";
 
-async function AdminSecurityContent() {
+function AdminSecurityContent() {
   return (
     <AdminShellGate
       title="2FA & Security"

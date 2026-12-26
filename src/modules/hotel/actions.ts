@@ -25,8 +25,10 @@ export async function createRoomAction(
     return { ok: false, message: "Please sign in to add rooms." };
   }
 
-  const roomNumber = String(formData.get("roomNumber") ?? "").trim();
-  const floorLabel = String(formData.get("floorLabel") ?? "").trim() || null;
+  const rawRoom = formData.get("roomNumber");
+  const rawFloor = formData.get("floorLabel");
+  const roomNumber = typeof rawRoom === "string" ? rawRoom.trim() : "";
+  const floorLabel = typeof rawFloor === "string" ? rawFloor.trim() || null : null;
 
   if (!roomNumber) {
     return { ok: false, message: "Enter a room number (e.g. 101, 204, Suite A)." };

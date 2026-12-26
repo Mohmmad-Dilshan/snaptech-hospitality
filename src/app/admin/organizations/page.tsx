@@ -6,7 +6,7 @@ import {
 } from "@/components/admin/organizations-table";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 
-async function OrganizationsContent() {
+function OrganizationsContent() {
   return (
     <AdminShellGate
       title="Organizations"

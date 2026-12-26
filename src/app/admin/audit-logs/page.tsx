@@ -3,7 +3,7 @@ import { ScrollText } from "lucide-react";
 import { AdminShellGate } from "@/components/admin/admin-shell-gate";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 
-async function AuditLogsContent() {
+function AuditLogsContent() {
   return (
     <AdminShellGate
       title="Audit Logs"

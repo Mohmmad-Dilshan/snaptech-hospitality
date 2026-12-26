@@ -18,8 +18,10 @@ export async function createInventoryItemAction(
     return { ok: false, message: "Please sign in to add stock items." };
   }
 
-  const name = String(formData.get("name") ?? "").trim();
-  const unit = String(formData.get("unit") ?? "pcs").trim() || "pcs";
+  const rawName = formData.get("name");
+  const rawUnit = formData.get("unit");
+  const name = typeof rawName === "string" ? rawName.trim() : "";
+  const unit = typeof rawUnit === "string" && rawUnit.trim() ? rawUnit.trim() : "pcs";
   const qty = Math.max(0, Math.floor(Number(formData.get("quantity") ?? 0)));
   const reorder = Math.max(0, Math.floor(Number(formData.get("reorderThreshold") ?? 5)));
 

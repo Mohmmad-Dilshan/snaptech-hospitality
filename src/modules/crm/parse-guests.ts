@@ -15,6 +15,11 @@ export interface GuestSummary {
   lastSource: string | null;
 }
 
+function isPhoneSegment(seg: string): boolean {
+  const digits = seg.replaceAll(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15 && /^\+?[\d\s-]+$/.test(seg);
+}
+
 /**
  * Extracts structured guest name/phone/source from orders.customer_notes formatted by
  * formatCustomerOrderNotes: "[Table 04] Rahul · 9876543210 — Less spicy".
@@ -26,9 +31,16 @@ export function parseGuestFromNotes(notes: string | null): {
 } {
   if (!notes) return { source: null, name: null, phone: null };
   const trimmed = notes.trim();
-  const bracketMatch = /^\[([^\]]+)\]\s*(.*)$/.exec(trimmed);
-  const source = bracketMatch ? bracketMatch[1].trim() : null;
-  const remainder = bracketMatch ? bracketMatch[2] : trimmed;
+
+  let source: string | null = null;
+  let remainder = trimmed;
+  if (trimmed.startsWith("[")) {
+    const closeIdx = trimmed.indexOf("]");
+    if (closeIdx > 1) {
+      source = trimmed.slice(1, closeIdx).trim();
+      remainder = trimmed.slice(closeIdx + 1).trim();
+    }
+  }
 
   const beforeDash = remainder.split("—")[0]?.trim() ?? "";
   if (!beforeDash) return { source, name: null, phone: null };
@@ -38,8 +50,7 @@ export function parseGuestFromNotes(notes: string | null): {
   let phone: string | null = null;
 
   for (const seg of segments) {
-    const digits = seg.replaceAll(/\D/g, "");
-    if (digits.length >= 7 && digits.length <= 15 && /^\+?[\d\s-]+$/.test(seg)) {
+    if (isPhoneSegment(seg)) {
       phone = seg;
     } else if (!name) {
       name = seg;
@@ -49,42 +60,50 @@ export function parseGuestFromNotes(notes: string | null): {
   return { source, name, phone };
 }
 
-export function buildGuestDirectory(orders: readonly RawOrderForGuest[]): GuestSummary[] {
-  const guests = new Map<string, GuestSummary>();
+function upsertGuestRecord(
+  guests: Map<string, GuestSummary>,
+  order: RawOrderForGuest,
+): void {
+  if (order.status === "cancelled") return;
+  const parsed = parseGuestFromNotes(order.customerNotes);
+  if (!parsed.name && !parsed.phone) return;
 
-  for (const order of orders) {
-    if (order.status === "cancelled") continue;
-    const parsed = parseGuestFromNotes(order.customerNotes);
-    if (!parsed.name && !parsed.phone) continue;
+  const normalizedPhone = parsed.phone?.replaceAll(/\D/g, "") ?? "";
+  const key = normalizedPhone
+    ? `phone:${normalizedPhone}`
+    : `name:${(parsed.name ?? "").toLowerCase()}`;
 
-    const normalizedPhone = parsed.phone?.replaceAll(/\D/g, "") ?? "";
-    const key = normalizedPhone
-      ? `phone:${normalizedPhone}`
-      : `name:${(parsed.name ?? "").toLowerCase()}`;
-
-    const existing = guests.get(key);
-    if (existing) {
-      existing.visitCount += 1;
-      existing.totalSpendMinorUnits += order.totalMinorUnits;
-      if (order.createdAt > existing.lastVisitAt) {
-        existing.lastVisitAt = order.createdAt;
-        existing.lastSource = parsed.source ?? existing.lastSource;
-      }
-      if (!existing.phone && parsed.phone) existing.phone = parsed.phone;
-      if (existing.name === "Guest" && parsed.name) existing.name = parsed.name;
-    } else {
-      guests.set(key, {
-        key,
-        name: parsed.name ?? "Guest",
-        phone: parsed.phone,
-        visitCount: 1,
-        totalSpendMinorUnits: order.totalMinorUnits,
-        lastVisitAt: order.createdAt,
-        lastSource: parsed.source,
-      });
-    }
+  const existing = guests.get(key);
+  if (!existing) {
+    guests.set(key, {
+      key,
+      name: parsed.name ?? "Guest",
+      phone: parsed.phone,
+      visitCount: 1,
+      totalSpendMinorUnits: order.totalMinorUnits,
+      lastVisitAt: order.createdAt,
+      lastSource: parsed.source,
+    });
+    return;
   }
 
+  existing.visitCount += 1;
+  existing.totalSpendMinorUnits += order.totalMinorUnits;
+  if (order.createdAt > existing.lastVisitAt) {
+    existing.lastVisitAt = order.createdAt;
+    existing.lastSource = parsed.source ?? existing.lastSource;
+  }
+  existing.phone ??= parsed.phone;
+  if (existing.name === "Guest" && parsed.name) {
+    existing.name = parsed.name;
+  }
+}
+
+export function buildGuestDirectory(orders: readonly RawOrderForGuest[]): GuestSummary[] {
+  const guests = new Map<string, GuestSummary>();
+  for (const order of orders) {
+    upsertGuestRecord(guests, order);
+  }
   return Array.from(guests.values()).sort(
     (a, b) => b.totalSpendMinorUnits - a.totalSpendMinorUnits || b.visitCount - a.visitCount,
   );
