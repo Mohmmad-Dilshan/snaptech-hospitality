@@ -18,9 +18,12 @@ function AdminDeniedCard() {
       <p className="text-sm text-muted">
         Restricted strictly to <strong>SnapTech Digital internal administrators</strong>.
       </p>
-      <div className="flex justify-center gap-3">
+      <div className="flex flex-wrap justify-center gap-3">
         <Link href="/login" className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-white">
           Sign in
+        </Link>
+        <Link href="/admin/security" className="rounded-full border border-primary/25 bg-primary/10 px-5 py-2 text-xs font-semibold text-primary">
+          Verify / Setup 2FA
         </Link>
         <Link href="/dashboard" className="rounded-full border border-border bg-white/80 px-5 py-2 text-xs font-medium text-foreground">
           Business Dashboard

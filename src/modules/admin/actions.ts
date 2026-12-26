@@ -7,8 +7,14 @@ import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 export interface PlatformAdminUser {
   id: string;
   email: string;
+  mfaEnrolled: boolean;
+  aal: "aal1" | "aal2";
 }
 
+/**
+ * Verifies user is signed in AND has is_platform_admin = true.
+ * If the admin has enrolled a verified TOTP factor, strictly enforces AAL2 (2FA verified).
+ */
 export async function getVerifiedPlatformAdmin(): Promise<PlatformAdminUser | null> {
   const supabase = await createSupabaseServerClient();
   const {
@@ -29,7 +35,24 @@ export async function getVerifiedPlatformAdmin(): Promise<PlatformAdminUser | nu
     return null;
   }
 
-  return { id: user.id, email: user.email };
+  const { data: factors } = await supabase.auth.mfa.listFactors();
+  const hasVerifiedTotp = (factors?.totp ?? []).some((f) => f.status === "verified");
+
+  const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  const currentAal: "aal1" | "aal2" =
+    aalData?.currentLevel === "aal2" ? "aal2" : "aal1";
+
+  // If 2FA is enrolled, password-only sessions (aal1) are blocked from privileged actions.
+  if (hasVerifiedTotp && currentAal !== "aal2") {
+    return null;
+  }
+
+  return {
+    id: user.id,
+    email: user.email,
+    mfaEnrolled: hasVerifiedTotp,
+    aal: currentAal,
+  };
 }
 
 export interface AdminActionResult {
@@ -43,7 +66,10 @@ export async function setOrganizationStatusAction(
 ): Promise<AdminActionResult> {
   const adminUser = await getVerifiedPlatformAdmin();
   if (!adminUser) {
-    return { ok: false, message: "Forbidden: Platform Admin access required." };
+    return {
+      ok: false,
+      message: "Forbidden: Platform Admin access (and 2FA if enrolled) required.",
+    };
   }
 
   const admin = createSupabaseAdminClient();
@@ -59,10 +85,13 @@ export async function setOrganizationStatusAction(
   await admin.from("audit_logs").insert({
     organization_id: organizationId,
     actor_user_id: adminUser.id,
-    action: nextStatus === "suspended" ? "organization.suspended" : "organization.reactivated",
+    action:
+      nextStatus === "suspended"
+        ? "organization.suspended"
+        : "organization.reactivated",
     entity_type: "organization",
     entity_id: organizationId,
-    metadata: { actor_email: adminUser.email },
+    metadata: { actor_email: adminUser.email, aal: adminUser.aal },
   });
 
   revalidatePath("/admin");
