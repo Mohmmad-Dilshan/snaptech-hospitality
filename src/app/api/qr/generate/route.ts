@@ -1,21 +1,15 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import {
+  generateQrRequestSchema,
+  isMissingEncryptedColumn,
+  serializeQrArtifact,
+} from "@/modules/qr/schemas";
+import {
   generateSecureQrArtifact,
-  QR_RESOURCE_TYPES,
   resolveLiveBaseUrl,
 } from "@/modules/qr/service";
-
-const generateQrRequestSchema = z.object({
-  label: z.string().trim().min(1, "Label is required.").max(80),
-  resourceType: z.enum(QR_RESOURCE_TYPES),
-});
-
-function isMissingEncryptedColumn(message: string): boolean {
-  return message.toLowerCase().includes("encrypted_token");
-}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -58,6 +52,7 @@ export async function POST(request: Request) {
     baseUrl: resolveLiveBaseUrl(request),
     resourceType: parsed.data.resourceType,
     label: parsed.data.label,
+    wifi: parsed.data.resourceType === "wifi" ? parsed.data.wifi : undefined,
   });
 
   const supabase = await createSupabaseServerClient();
@@ -88,14 +83,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({
-    qr: {
-      tokenHash: artifact.tokenHash,
-      scanUrl: artifact.scanUrl,
-      svg: artifact.svg,
-      pngDataUrl: artifact.pngDataUrl,
-      resourceType: artifact.resourceType,
-      label: artifact.label,
-    },
+    qr: serializeQrArtifact(artifact),
     persisted: true,
   });
 }

@@ -3,16 +3,17 @@ import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { decryptQrToken } from "@/lib/qr/token";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import {
+  isMissingEncryptedColumn,
+  serializeQrArtifact,
+  wifiConfigSchema,
+} from "@/modules/qr/schemas";
+import {
   generateSecureQrArtifact,
   getQrEncryptionSecret,
   renderQrArtifactFromToken,
   resolveLiveBaseUrl,
   type QrResourceType,
 } from "@/modules/qr/service";
-
-function isMissingEncryptedColumn(message: string): boolean {
-  return message.toLowerCase().includes("encrypted_token");
-}
 
 export async function GET(
   request: Request,
@@ -97,22 +98,14 @@ export async function GET(
 
   return NextResponse.json({
     missingToken: false,
-    qr: {
-      id: row.id,
-      tokenHash: artifact.tokenHash,
-      scanUrl: artifact.scanUrl,
-      svg: artifact.svg,
-      pngDataUrl: artifact.pngDataUrl,
-      resourceType: artifact.resourceType,
-      label: artifact.label,
-      status: row.status,
-    },
+    qr: serializeQrArtifact(artifact, { id: row.id, status: row.status }),
   });
 }
 
 /**
- * Regenerates a fresh opaque QR token in place for an existing saved QR record
- * (useful for legacy rows created before migration 0010 or replacing a lost printed card).
+ * Regenerates a fresh opaque QR token (or real Wi-Fi payload) in place for an
+ * existing saved QR record (useful for legacy rows created before migration 0010
+ * or replacing a lost printed card / rotated Wi-Fi password).
  */
 export async function POST(
   request: Request,
@@ -143,10 +136,45 @@ export async function POST(
     );
   }
 
+  let wifiConfig: ReturnType<typeof wifiConfigSchema.parse> | undefined;
+  if (existing.resource_type === "wifi") {
+    let body: unknown = null;
+    try {
+      const text = await request.text();
+      if (text.trim()) body = JSON.parse(text);
+    } catch {
+      return NextResponse.json(
+        { error: { code: "INVALID_JSON", message: "Invalid JSON payload." } },
+        { status: 400 },
+      );
+    }
+
+    const parsedWifi = wifiConfigSchema.safeParse(
+      body && typeof body === "object" && "wifi" in body
+        ? (body as { wifi: unknown }).wifi
+        : body,
+    );
+    if (!parsedWifi.success) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message:
+              parsedWifi.error.issues[0]?.message ??
+              "Enter Wi-Fi network name (SSID) and password to regenerate this Wi-Fi QR.",
+          },
+        },
+        { status: 400 },
+      );
+    }
+    wifiConfig = parsedWifi.data;
+  }
+
   const artifact = await generateSecureQrArtifact({
     baseUrl: resolveLiveBaseUrl(request),
     resourceType: existing.resource_type as QrResourceType,
     label: existing.label,
+    wifi: wifiConfig,
   });
 
   let { error: updateErr } = await supabase
@@ -182,15 +210,6 @@ export async function POST(
 
   return NextResponse.json({
     missingToken: false,
-    qr: {
-      id: existing.id,
-      tokenHash: artifact.tokenHash,
-      scanUrl: artifact.scanUrl,
-      svg: artifact.svg,
-      pngDataUrl: artifact.pngDataUrl,
-      resourceType: artifact.resourceType,
-      label: artifact.label,
-      status: "active",
-    },
+    qr: serializeQrArtifact(artifact, { id: existing.id, status: "active" }),
   });
 }
