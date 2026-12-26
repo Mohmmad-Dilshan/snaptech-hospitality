@@ -68,3 +68,24 @@ describe("billing calculator (integer paise)", () => {
     );
   });
 });
+
+describe("customer order notes formatter", async () => {
+  const { formatCustomerOrderNotes } = await import("../src/modules/orders/customer-notes.ts");
+
+  it("formats QR label, optional name/phone, and kitchen note cleanly", () => {
+    assert.equal(
+      formatCustomerOrderNotes({
+        qrLabel: "Table 04",
+        customerName: "Rahul",
+        customerPhone: "9876543210",
+        notes: "Less spicy",
+      }),
+      "[Table 04] Rahul · 9876543210 — Less spicy",
+    );
+    assert.equal(
+      formatCustomerOrderNotes({ qrLabel: "Room 202", customerName: "Aman" }),
+      "[Room 202] Aman",
+    );
+    assert.equal(formatCustomerOrderNotes({ qrLabel: "Counter" }), "[Counter]");
+  });
+});

@@ -3,6 +3,10 @@ import Link from "next/link";
 import type { OrderStatus } from "@/config/app";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import {
+  ServiceAlertsStrip,
+  type ServiceAlertRow,
+} from "@/components/dashboard/service-alerts-strip";
+import {
   LiveOrdersBoard,
   type LiveOrderRow,
 } from "@/components/dashboard/live-orders-board";
@@ -26,16 +30,25 @@ async function OrdersLiveContent() {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data } = await supabase
-    .from("orders")
-    .select(
-      "id, order_number, order_source, status, payment_status, total_minor_units, customer_notes, created_at, order_items(item_name, quantity, unit_price_minor_units)",
-    )
-    .eq("organization_id", ctx.organizationId)
-    .order("created_at", { ascending: false })
-    .limit(50);
+  const [ordersRes, alertsRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select(
+        "id, order_number, order_source, status, payment_status, total_minor_units, customer_notes, created_at, order_items(item_name, quantity, unit_price_minor_units)",
+      )
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("table_service_requests")
+      .select("id, source_label, request_type, note, created_at")
+      .eq("organization_id", ctx.organizationId)
+      .eq("status", "open")
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ]);
 
-  const orders: LiveOrderRow[] = (data ?? []).map((row) => {
+  const orders: LiveOrderRow[] = (ordersRes.data ?? []).map((row) => {
     const rawItems = (row.order_items ?? []) as Array<{
       item_name: string;
       quantity: number;
@@ -58,7 +71,23 @@ async function OrdersLiveContent() {
     };
   });
 
-  return <LiveOrdersBoard orders={orders} />;
+  // Safe fallback before migration 0011 is applied
+  const alerts: ServiceAlertRow[] = alertsRes.error
+    ? []
+    : (alertsRes.data ?? []).map((row) => ({
+        id: row.id,
+        sourceLabel: row.source_label,
+        requestType: row.request_type as ServiceAlertRow["requestType"],
+        note: row.note,
+        createdAt: row.created_at,
+      }));
+
+  return (
+    <div className="space-y-4">
+      <ServiceAlertsStrip alerts={alerts} />
+      <LiveOrdersBoard orders={orders} />
+    </div>
+  );
 }
 
 export default function OrdersPage() {
