@@ -81,7 +81,7 @@ export function VenueSettingsForm({
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            Business Name
+            <span>Business Name</span>
             <input
               name="businessName"
               defaultValue={initialValues.businessName}
@@ -92,7 +92,7 @@ export function VenueSettingsForm({
           </label>
 
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            Business Type
+            <span>Business Type</span>
             <select
               name="businessType"
               defaultValue={initialValues.businessType}
@@ -108,7 +108,7 @@ export function VenueSettingsForm({
           </label>
 
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            Contact Phone
+            <span>Contact Phone</span>
             <input
               name="contactPhone"
               type="tel"
@@ -120,7 +120,7 @@ export function VenueSettingsForm({
           </label>
 
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            Business Email
+            <span>Business Email</span>
             <input
               name="businessEmail"
               type="email"
@@ -132,7 +132,7 @@ export function VenueSettingsForm({
           </label>
 
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            GSTIN (Optional)
+            <span>GSTIN (Optional)</span>
             <input
               name="gstin"
               placeholder="22AAAAA0000A1Z5"
@@ -144,7 +144,7 @@ export function VenueSettingsForm({
           </label>
 
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            Primary Outlet Name
+            <span>Primary Outlet Name</span>
             <input
               name="outletName"
               defaultValue={initialValues.outletName}
@@ -156,7 +156,7 @@ export function VenueSettingsForm({
 
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="block space-y-1.5 text-xs font-semibold text-foreground sm:col-span-3">
-            Address
+            <span>Address</span>
             <input
               name="address"
               placeholder="Street, area, landmark"
@@ -167,7 +167,7 @@ export function VenueSettingsForm({
           </label>
 
           <label className="block space-y-1.5 text-xs font-semibold text-foreground sm:col-span-2">
-            City
+            <span>City</span>
             <input
               name="city"
               placeholder="Jaipur"
@@ -178,7 +178,7 @@ export function VenueSettingsForm({
           </label>
 
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            State
+            <span>State</span>
             <input
               name="state"
               placeholder="Rajasthan"

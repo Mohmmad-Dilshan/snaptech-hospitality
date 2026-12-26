@@ -240,7 +240,7 @@ export function OrganizationsTable({
                 {controlsReady && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-surface px-3 py-2">
                     <label className="flex items-center gap-2 text-[11px] font-semibold text-muted">
-                      Plan
+                      <span>Plan</span>
                       <select
                         value={org.planCode}
                         disabled={updating}

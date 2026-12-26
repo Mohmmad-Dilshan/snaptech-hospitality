@@ -3,28 +3,24 @@ import { isSupabaseConfigured } from "@/config/env";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import {
   DEFAULT_FEATURE_FLAGS,
+  normalizeFeatureFlags,
+  type PlatformFeatureFlagMap,
+} from "./constants";
+
+export {
   PLATFORM_FEATURE_KEYS,
   PLATFORM_FEATURE_META,
   VALID_PLAN_CODES,
   isValidFeatureKey,
   isValidPlanCode,
-  normalizeFeatureFlags,
-  type PlatformFeatureFlagMap,
   type PlatformFeatureKey,
   type ValidPlanCode,
 } from "./constants";
 
 export {
   DEFAULT_FEATURE_FLAGS,
-  PLATFORM_FEATURE_KEYS,
-  PLATFORM_FEATURE_META,
-  VALID_PLAN_CODES,
-  isValidFeatureKey,
-  isValidPlanCode,
   normalizeFeatureFlags,
   type PlatformFeatureFlagMap,
-  type PlatformFeatureKey,
-  type ValidPlanCode,
 };
 
 export interface FeatureFlagsSnapshot {

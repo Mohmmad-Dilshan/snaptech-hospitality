@@ -45,7 +45,6 @@ async function OnlinePaymentStatusBadge() {
       "Guests can pay directly with UPI or card right after placing an order. Verified payments update automatically inside Live Orders.";
   } else if (flags.online_payments && keysReady) {
     label = "Disabled for Venue";
-    tone = "bg-surface-subtle text-muted";
     helper =
       "Ask Snaptech Admin to enable Online Pay for your business if you want guests to pay via UPI or card before serving.";
   }

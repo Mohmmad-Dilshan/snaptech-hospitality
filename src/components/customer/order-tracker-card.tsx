@@ -29,7 +29,7 @@ declare global {
 }
 
 function loadRazorpayScript(): Promise<boolean> {
-  if (typeof globalThis.window === "undefined") return Promise.resolve(false);
+  if (globalThis.window === undefined) return Promise.resolve(false);
   if (globalThis.window.Razorpay) return Promise.resolve(true);
   return new Promise((resolve) => {
     const script = document.createElement("script");

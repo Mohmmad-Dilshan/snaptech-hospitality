@@ -91,7 +91,7 @@ export function SubscriptionPlansView({
       {upgradesEnabled && canRequest && (
         <div className="surface-panel rounded-2xl p-4">
           <label className="block space-y-1.5 text-xs font-semibold text-foreground">
-            Optional note for Snaptech team
+            <span>Optional note for Snaptech team</span>
             <input
               value={note}
               onChange={(e) => setNote(e.target.value)}

@@ -35,6 +35,11 @@ const ASSIGNABLE_ROLE_OPTIONS = [
   "housekeeping",
 ] as const;
 
+function getMemberSubtitle(member: TeamMemberRow): string {
+  if (member.isYou) return "Signed in now (You)";
+  return member.isActive ? "Active member" : "Paused";
+}
+
 export function StaffManager({
   members,
   invites,
@@ -80,9 +85,7 @@ export function StaffManager({
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-foreground">{member.label}</p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      {member.isYou ? "Signed in now (You)" : member.isActive ? "Active member" : "Paused"}
-                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">{getMemberSubtitle(member)}</p>
                   </div>
                   <span className="shrink-0 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold capitalize text-primary">
                     {member.roleKey.replaceAll("_", " ")}
