@@ -11,6 +11,7 @@ import {
   createOutletSchema,
   onboardingOrgSchema,
 } from "@/lib/validation/schemas";
+import { completeOnboardingAction } from "@/modules/organizations/actions";
 
 const BUSINESS_LABELS: Record<BusinessType, string> = {
   cafe: "Cafe",
@@ -34,7 +35,33 @@ export function OnboardingWizard() {
   const [outletCity, setOutletCity] = useState("");
   const [outletState, setOutletState] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [validatedLocally, setValidatedLocally] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleComplete = async () => {
+    setError(null);
+    setSaveMessage(null);
+    setSubmitting(true);
+    try {
+      const result = await completeOnboardingAction({
+        orgName,
+        businessType,
+        businessEmail,
+        contactPhone,
+        gstin,
+        outletName,
+        outletCode,
+        outletAddress,
+        outletCity,
+        outletState,
+      });
+      setSaveMessage({ ok: result.ok, text: result.message });
+    } catch {
+      setSaveMessage({ ok: false, text: "Unexpected error while saving workspace." });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleNext = () => {
     setError(null);
@@ -266,10 +293,16 @@ export function OnboardingWizard() {
                 </dd>
               </div>
             </dl>
-            {validatedLocally && (
-              <div className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-foreground">
-                Payload validated locally. Persistence to PostgreSQL activates once Supabase is
-                connected in <code>.env.local</code> (zero fake organizations are created locally).
+            {saveMessage && (
+              <div
+                role="alert"
+                className={`rounded-lg border px-4 py-3 text-sm ${
+                  saveMessage.ok
+                    ? "border-success/30 bg-success/10 text-success"
+                    : "border-warning/40 bg-warning/10 text-foreground"
+                }`}
+              >
+                {saveMessage.text}
               </div>
             )}
           </div>
@@ -300,10 +333,11 @@ export function OnboardingWizard() {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={() => setValidatedLocally(true)}
-                className="rounded-lg bg-primary px-5 py-2 text-sm font-medium text-white hover:bg-primary-dark"
+                disabled={submitting}
+                onClick={handleComplete}
+                className="rounded-lg bg-primary px-5 py-2 text-sm font-medium text-white hover:bg-primary-dark disabled:opacity-60"
               >
-                Validate setup
+                {submitting ? "Creating..." : "Create workspace"}
               </button>
               <Link
                 href="/dashboard"
