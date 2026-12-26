@@ -16,6 +16,7 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_DIMENSION = 1280;
 
 interface DishPhotoUploaderProps {
+  readonly initialUrl?: string | null;
   readonly onBusyChange?: (busy: boolean) => void;
 }
 
@@ -44,10 +45,10 @@ async function compressImageIfNeeded(file: File): Promise<File> {
   }
 }
 
-export function DishPhotoUploader({ onBusyChange }: DishPhotoUploaderProps) {
+export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [imageUrl, setImageUrl] = useState("");
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [imageUrl, setImageUrl] = useState(initialUrl ?? "");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(initialUrl ?? null);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [showUrlMode, setShowUrlMode] = useState(false);

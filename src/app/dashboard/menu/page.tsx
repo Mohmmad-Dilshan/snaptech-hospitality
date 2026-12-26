@@ -9,6 +9,22 @@ import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 
+type RawMenuRow = {
+  id: string;
+  name: string;
+  description?: string | null;
+  base_price_minor_units: number | string;
+  compare_at_price_minor_units?: number | string | null;
+  dietary_type: string;
+  tax_rate_basis_points: number;
+  prep_time_minutes?: number | null;
+  badge_label?: string | null;
+  is_featured?: boolean | null;
+  image_url: string | null;
+  is_available: boolean;
+  menu_categories?: { name?: string } | { name?: string }[] | null;
+};
+
 async function MenuLiveContent() {
   const ctx = await getAuthenticatedContext();
 
@@ -32,30 +48,48 @@ async function MenuLiveContent() {
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data } = await supabase
+  const fullQuery = await supabase
     .from("menu_items")
     .select(
-      "id, name, base_price_minor_units, dietary_type, tax_rate_basis_points, image_url, is_available, menu_categories(name)",
+      "id, name, description, base_price_minor_units, compare_at_price_minor_units, dietary_type, tax_rate_basis_points, prep_time_minutes, badge_label, is_featured, image_url, is_available, menu_categories(name)",
     )
     .eq("organization_id", ctx.organizationId)
     .order("created_at", { ascending: false });
 
-  const items: LiveMenuItemRow[] = (data ?? []).map((row) => {
-    const catRel = row.menu_categories as
-      | { name?: string }
-      | { name?: string }[]
-      | null
-      | undefined;
+  let rawRows: RawMenuRow[] = (fullQuery.data ?? []) as RawMenuRow[];
+
+  // Graceful fallback if migration 0009 has not been executed on the database yet
+  if (fullQuery.error) {
+    const fallbackQuery = await supabase
+      .from("menu_items")
+      .select(
+        "id, name, description, base_price_minor_units, dietary_type, tax_rate_basis_points, prep_time_minutes, is_featured, image_url, is_available, menu_categories(name)",
+      )
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: false });
+    rawRows = (fallbackQuery.data ?? []) as RawMenuRow[];
+  }
+
+  const items: LiveMenuItemRow[] = rawRows.map((row) => {
+    const catRel = row.menu_categories;
     const catName = Array.isArray(catRel)
       ? catRel[0]?.name ?? "General"
       : catRel?.name ?? "General";
     return {
       id: row.id,
       name: row.name,
+      description: row.description ?? null,
       categoryName: catName,
       basePriceMinorUnits: Number(row.base_price_minor_units),
+      compareAtPriceMinorUnits:
+        row.compare_at_price_minor_units != null
+          ? Number(row.compare_at_price_minor_units)
+          : null,
       dietaryType: row.dietary_type,
       taxRateBasisPoints: row.tax_rate_basis_points,
+      prepTimeMinutes: Number(row.prep_time_minutes ?? 10),
+      badgeLabel: row.badge_label ?? null,
+      isFeatured: Boolean(row.is_featured),
       imageUrl: row.image_url,
       isAvailable: row.is_available,
     };
@@ -69,7 +103,7 @@ export default function MenuPage() {
     <DashboardShell
       sectionLabel="Catalog"
       title="Menu Builder"
-      subtitle="Add dishes, photos, GST rates, and toggle live availability."
+      subtitle="Upload dish photos, set offer / cut prices, badges, and edit items live."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/menu"
     >

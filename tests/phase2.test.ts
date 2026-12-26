@@ -1,30 +1,29 @@
-import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import { calculateMenuLineTotal } from "../src/modules/menu/pricing.ts";
+import { computeDiscountInfo } from "../src/modules/menu/offers.ts";
 
 describe("menu line pricing (server-side integer paise)", () => {
   it("calculates unit price, add-ons, quantity, and 5% GST accurately", () => {
-    // Base coffee Rs 180.00 (18000) + Almond milk Rs 40.00 (4000) = Rs 220.00 (22000)
-    // Quantity 2 => Subtotal Rs 440.00 (44000), 5% GST => Rs 22.00 (2200), Total => Rs 462.00 (46200)
     const result = calculateMenuLineTotal({
-      itemName: "Latte",
+      itemName: "Cappuccino",
       isAvailable: true,
-      unitPriceMinorUnits: 18000,
-      modifierDeltasMinorUnits: [4000],
+      unitPriceMinorUnits: 18000, // ₹180
+      modifierDeltasMinorUnits: [3000], // +₹30 oat milk
       quantity: 2,
-      taxRateBasisPoints: 500,
+      taxRateBasisPoints: 500, // 5%
     });
 
-    assert.equal(result.unitTotalMinorUnits, 22000);
-    assert.equal(result.subtotalMinorUnits, 44000);
-    assert.equal(result.taxMinorUnits, 2200);
-    assert.equal(result.totalMinorUnits, 46200);
+    assert.equal(result.unitTotalMinorUnits, 21000);
+    assert.equal(result.subtotalMinorUnits, 42000);
+    assert.equal(result.taxMinorUnits, 2100);
+    assert.equal(result.totalMinorUnits, 44100);
   });
 
   it("rejects unavailable menu items", () => {
     assert.throws(() =>
       calculateMenuLineTotal({
-        itemName: "Seasonal Cake",
+        itemName: "Sold Out Cake",
         isAvailable: false,
         unitPriceMinorUnits: 25000,
         modifierDeltasMinorUnits: [],
@@ -45,5 +44,32 @@ describe("menu line pricing (server-side integer paise)", () => {
         taxRateBasisPoints: 500,
       }),
     );
+  });
+});
+
+describe("menu offer / cut-price discount helper", () => {
+  it("computes % OFF and integer paise savings when MRP exceeds offer price", () => {
+    const info = computeDiscountInfo(18000, 25000); // ₹180 offer vs ₹250 MRP
+    assert.equal(info.hasDiscount, true);
+    assert.equal(info.discountPercent, 28);
+    assert.equal(info.savingsMinorUnits, 7000);
+  });
+
+  it("ignores null, equal, or lower compare-at prices", () => {
+    assert.deepEqual(computeDiscountInfo(18000, null), {
+      hasDiscount: false,
+      discountPercent: 0,
+      savingsMinorUnits: 0,
+    });
+    assert.deepEqual(computeDiscountInfo(18000, 18000), {
+      hasDiscount: false,
+      discountPercent: 0,
+      savingsMinorUnits: 0,
+    });
+    assert.deepEqual(computeDiscountInfo(18000, 15000), {
+      hasDiscount: false,
+      discountPercent: 0,
+      savingsMinorUnits: 0,
+    });
   });
 });
