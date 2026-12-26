@@ -8,16 +8,17 @@ import {
 } from "../src/lib/storage/cloudinary-url.ts";
 
 describe("Cloudinary signed upload helpers", () => {
-  it("computes SHA-1 signature with alphabetically sorted parameters", () => {
+  it("computes SHA-256 signature with alphabetically sorted parameters", () => {
     const sampleSecret = "unit_test_dummy_value";
     const sig = signCloudinaryUploadParams(
       { timestamp: 1700000000, folder: "snaptech/menu/org1" },
       sampleSecret,
     );
-    const expected = createHash("sha1")
+    const expected = createHash("sha256")
       .update(`folder=snaptech/menu/org1&timestamp=1700000000${sampleSecret}`, "utf8")
       .digest("hex");
     assert.equal(sig, expected);
+    assert.equal(sig.length, 64);
   });
 
   it("injects auto format, quality, and max width transforms safely", () => {

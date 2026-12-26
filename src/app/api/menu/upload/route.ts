@@ -153,7 +153,7 @@ export async function POST(request: Request) {
     upsert: false,
   });
 
-  if (uploadErr && uploadErr.message.toLowerCase().includes("bucket")) {
+  if (uploadErr?.message.toLowerCase().includes("bucket")) {
     try {
       await ensureMenuImagesBucket(admin);
       const retry = await admin.storage.from(BUCKET).upload(objectPath, buffer, {
