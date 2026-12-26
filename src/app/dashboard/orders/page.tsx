@@ -15,10 +15,10 @@ async function OrdersLiveContent() {
 
   if (!ctx?.organizationId) {
     return (
-      <div className="glass-panel rounded-2xl p-6 space-y-3">
-        <h2 className="text-base font-semibold text-foreground">Workspace required</h2>
+      <div className="surface-panel rounded-2xl p-8 text-center space-y-3">
+        <h2 className="text-base font-bold text-foreground">Workspace required</h2>
         <p className="text-sm text-muted">Sign in to view and manage incoming orders.</p>
-        <Link href="/login" className="inline-flex rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white">
+        <Link href="/login" className="btn-primary !py-2 !text-xs">
           Sign in
         </Link>
       </div>
@@ -52,13 +52,19 @@ async function OrdersLiveContent() {
 export default function OrdersPage() {
   return (
     <DashboardShell
-      sectionLabel="Workspace"
+      sectionLabel="Operations"
       title="Orders"
-      subtitle="Live customer QR and counter orders with full status tracking."
+      subtitle="Incoming QR and counter orders with Cash/UPI payment tracking."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/orders"
     >
-      <Suspense fallback={<div className="glass-panel rounded-2xl p-6 text-sm text-muted">Loading orders...</div>}>
+      <Suspense
+        fallback={
+          <div className="surface-panel rounded-2xl p-6 text-sm text-muted">
+            Loading orders...
+          </div>
+        }
+      >
         <OrdersLiveContent />
       </Suspense>
     </DashboardShell>

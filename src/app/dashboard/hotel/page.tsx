@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { QrCode } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import {
@@ -9,28 +10,24 @@ import {
 export default function HotelPage() {
   return (
     <DashboardShell
-      sectionLabel="Workspace"
+      sectionLabel="Hospitality"
       title="Hotel Rooms & Services"
       subtitle="Room QR guest portal, service requests, and housekeeping coordination."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/hotel"
     >
       <div className="space-y-6">
-        <div className="glass-panel rounded-3xl p-6 space-y-4">
+        <div className="surface-panel rounded-2xl p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-foreground">
-                Guest Request Workflow
-              </h2>
-              <p className="mt-1 text-sm text-muted">
+              <h2 className="text-base font-bold text-foreground">Guest Request Workflow</h2>
+              <p className="mt-0.5 text-sm text-muted">
                 Every room QR request moves cleanly from submission to completion.
               </p>
             </div>
-            <Link
-              href="/dashboard/qr"
-              className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary-dark"
-            >
-              Generate room QR →
+            <Link href="/dashboard/qr" className="btn-primary !py-2 !text-xs">
+              <QrCode className="h-3.5 w-3.5" />
+              Generate room QR
             </Link>
           </div>
 
@@ -38,29 +35,32 @@ export default function HotelPage() {
             {GUEST_REQUEST_STATUSES.map((status, idx) => (
               <span
                 key={status}
-                className="rounded-full border border-border bg-white/80 px-3.5 py-1.5 text-xs font-semibold capitalize text-foreground"
+                className="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold capitalize text-foreground"
               >
-                {idx + 1}. {status.replace("_", " ")}
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-soft text-[10px] font-bold text-primary">
+                  {idx + 1}
+                </span>
+                {status.replace("_", " ")}
               </span>
             ))}
           </div>
         </div>
 
-        <section className="glass-panel rounded-3xl p-6">
-          <h3 className="text-base font-semibold text-foreground">Supported Guest Services</h3>
+        <section className="surface-panel rounded-2xl p-6">
+          <h3 className="text-base font-bold text-foreground">Supported Guest Services</h3>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {GUEST_REQUEST_CATEGORIES.map((cat) => (
               <div
                 key={cat.key}
-                className="rounded-2xl border border-border/70 bg-white/75 px-4 py-3 text-sm font-medium text-foreground"
+                className="rounded-xl border border-border bg-background/60 px-4 py-3 text-sm font-semibold text-foreground"
               >
                 {cat.label}
               </div>
             ))}
           </div>
           <p className="mt-5 text-xs text-muted">
-            Full reservation calendars, check-in/out, and folio billing are planned in a future
-            expansion release.
+            Reservation calendars, check-in/out, and folio billing are planned for the next
+            hospitality expansion release.
           </p>
         </section>
       </div>

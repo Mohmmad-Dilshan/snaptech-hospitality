@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { Loader2 } from "lucide-react";
 import { forgotPasswordAction, type AuthActionResult } from "@/modules/auth/actions";
 
 const initialState: AuthActionResult | null = null;
@@ -13,10 +14,10 @@ export function ForgotPasswordForm() {
       {state?.message && (
         <div
           role="alert"
-          className={`rounded-lg border px-3.5 py-2.5 text-sm ${
+          className={`rounded-xl border px-3.5 py-2.5 text-sm ${
             state.ok
-              ? "border-success/30 bg-success/10 text-success"
-              : "border-warning/40 bg-warning/10 text-foreground"
+              ? "border-success/25 bg-success/10 text-success"
+              : "border-warning/30 bg-warning/10 text-foreground"
           }`}
         >
           {state.message}
@@ -24,7 +25,7 @@ export function ForgotPasswordForm() {
       )}
 
       <div>
-        <label htmlFor="email" className="block text-sm font-medium text-foreground">
+        <label htmlFor="email" className="block text-xs font-semibold text-foreground">
           Registered email
         </label>
         <input
@@ -34,15 +35,12 @@ export function ForgotPasswordForm() {
           autoComplete="email"
           required
           placeholder="owner@yourbusiness.in"
-          className="mt-1.5 w-full rounded-lg border border-border bg-surface px-3.5 py-2 text-sm text-foreground outline-none focus:border-primary"
+          className="input-field mt-1.5"
         />
       </div>
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-primary-dark disabled:opacity-60 transition-colors"
-      >
+      <button type="submit" disabled={pending} className="btn-primary w-full mt-2">
+        {pending && <Loader2 className="h-4 w-4 animate-spin" />}
         {pending ? "Sending link..." : "Send reset link"}
       </button>
     </form>
