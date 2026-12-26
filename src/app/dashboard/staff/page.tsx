@@ -9,9 +9,15 @@ import {
   UtensilsCrossed,
 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import {
+  StaffManager,
+  type PendingInviteRow,
+  type TeamMemberRow,
+} from "@/components/dashboard/staff-manager";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
+import { getPlatformFeatureFlags } from "@/modules/features/flags";
 
 interface RoleGuide {
   key: string;
@@ -81,18 +87,51 @@ const ROLE_GUIDES: readonly RoleGuide[] = [
 ];
 
 async function TeamMembersCard() {
-  const ctx = await getAuthenticatedContext();
+  const [ctx, flags] = await Promise.all([
+    getAuthenticatedContext(),
+    getPlatformFeatureFlags(),
+  ]);
   if (!ctx?.organizationId) return null;
 
   const supabase = await createSupabaseServerClient();
-  const { data: members } = await supabase
-    .from("organization_members")
-    .select("id, user_id, role_key, is_active, created_at")
-    .eq("organization_id", ctx.organizationId)
-    .order("created_at", { ascending: true })
-    .limit(50);
+  const [membersRes, invitesRes] = await Promise.all([
+    supabase
+      .from("organization_members")
+      .select("id, user_id, role_key, is_active, created_at")
+      .eq("organization_id", ctx.organizationId)
+      .order("created_at", { ascending: true })
+      .limit(50),
+    flags.staff_invites
+      ? supabase
+          .from("staff_profiles")
+          .select("id, display_name, email, role_key, status")
+          .eq("organization_id", ctx.organizationId)
+          .order("created_at", { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
 
-  const list = members ?? [];
+  const members: TeamMemberRow[] = (membersRes.data ?? []).map((member) => {
+    const isYou = member.user_id === ctx.userId;
+    return {
+      id: member.id,
+      userId: member.user_id,
+      label: isYou ? ctx.email : "Team member",
+      roleKey: member.role_key ?? "waiter",
+      isActive: member.is_active !== false,
+      isYou,
+    };
+  });
+
+  const invites: PendingInviteRow[] = (invitesRes.data ?? []).map((inv) => ({
+    id: inv.id,
+    displayName: inv.display_name,
+    email: inv.email,
+    roleKey: inv.role_key ?? "waiter",
+    status: inv.status ?? "invited",
+  }));
+
+  const canManageRole = ctx.roleKey === "owner" || ctx.roleKey === "admin";
 
   return (
     <section className="surface-panel space-y-4 rounded-2xl p-4 sm:p-6">
@@ -100,44 +139,25 @@ async function TeamMembersCard() {
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-foreground">
             <Users className="h-4 w-4 text-primary" />
-            Your Team ({list.length})
+            Your Team ({members.length})
           </h2>
           <p className="mt-0.5 text-xs text-muted">
             People currently assigned to {ctx.organizationName ?? "your workspace"}.
           </p>
         </div>
-        <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-muted">
-          Staff invites coming soon
-        </span>
+        {!flags.staff_invites && (
+          <span className="rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-muted">
+            Invites turned off by admin
+          </span>
+        )}
       </div>
 
-      {list.length === 0 ? (
-        <p className="py-4 text-sm text-muted">No team members found yet.</p>
-      ) : (
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((member) => {
-            const isYou = member.user_id === ctx.userId;
-            return (
-              <div
-                key={member.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 p-3.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-foreground">
-                    {isYou ? ctx.email : `Team member`}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-muted">
-                    {isYou ? "Signed in now (You)" : "Active workspace member"}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold capitalize text-primary">
-                  {(member.role_key ?? "staff").replaceAll("_", " ")}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <StaffManager
+        members={members}
+        invites={invites}
+        invitesEnabled={flags.staff_invites}
+        canManageRole={canManageRole}
+      />
     </section>
   );
 }

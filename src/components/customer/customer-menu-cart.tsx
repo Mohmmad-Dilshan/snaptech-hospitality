@@ -48,6 +48,7 @@ interface CustomerMenuCartProps {
   readonly items: readonly PublicMenuItem[];
   readonly tableLabel?: string;
   readonly showQuickService?: boolean;
+  readonly onlinePaymentsEnabled?: boolean;
 }
 
 function getOrderStorageKey(token: string): string {
@@ -141,6 +142,7 @@ export function CustomerMenuCart({
   items,
   tableLabel,
   showQuickService = false,
+  onlinePaymentsEnabled = false,
 }: CustomerMenuCartProps) {
   const [lang, setLang] = useState<CustomerLang>("en");
   const copy = CUSTOMER_COPY[lang];
@@ -403,6 +405,7 @@ export function CustomerMenuCart({
           initialOrder={trackedOrder}
           tableLabel={tableLabel}
           lang={lang}
+          onlinePaymentsEnabled={onlinePaymentsEnabled}
           onOrderMore={() => setTrackedOrder(null)}
         />
       </div>

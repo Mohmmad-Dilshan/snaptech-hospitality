@@ -174,7 +174,7 @@ export function SidebarContent({
 
         <div className="grid grid-cols-2 gap-2">
           <Link
-            href={isAdmin ? "/dashboard" : "/onboarding"}
+            href={isAdmin ? "/dashboard" : "/dashboard/settings"}
             onClick={onClose}
             className={`flex items-center justify-center gap-1.5 rounded-xl border px-2 font-semibold transition-colors ${footerHeight} ${footerBtnClass}`}
           >
@@ -183,7 +183,7 @@ export function SidebarContent({
             ) : (
               <Settings2 className="h-3.5 w-3.5 shrink-0" />
             )}
-            <span className="truncate">{isAdmin ? "Business App" : "Setup"}</span>
+            <span className="truncate">{isAdmin ? "Business App" : "Settings"}</span>
           </Link>
           <form action={logoutAction}>
             <button
