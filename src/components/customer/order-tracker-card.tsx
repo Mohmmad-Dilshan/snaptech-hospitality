@@ -7,6 +7,7 @@ import {
   ChefHat,
   Clock,
   Copy,
+  CreditCard,
   RefreshCw,
   Star,
   UtensilsCrossed,
@@ -14,6 +15,31 @@ import {
 } from "lucide-react";
 import { formatINR } from "@/lib/money";
 import { CUSTOMER_COPY, type CustomerLang } from "@/lib/i18n/customer";
+
+interface RazorpayCheckoutInstance {
+  open: () => void;
+}
+
+type RazorpayConstructor = new (options: Record<string, unknown>) => RazorpayCheckoutInstance;
+
+declare global {
+  interface Window {
+    Razorpay?: RazorpayConstructor;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (globalThis.window === undefined) return Promise.resolve(false);
+  if (globalThis.window.Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export interface TrackedOrderItem {
   itemName: string;
@@ -55,17 +81,20 @@ export function OrderTrackerCard({
   initialOrder,
   tableLabel,
   lang = "en",
+  onlinePaymentsEnabled = false,
   onOrderMore,
 }: Readonly<{
   token: string;
   initialOrder: TrackedOrder;
   tableLabel?: string;
   lang?: CustomerLang;
+  onlinePaymentsEnabled?: boolean;
   onOrderMore: () => void;
 }>) {
   const copy = CUSTOMER_COPY[lang];
   const [order, setOrder] = useState<TrackedOrder>(initialOrder);
   const [refreshing, setRefreshing] = useState(false);
+  const [paying, setPaying] = useState(false);
   const [copied, setCopied] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
 
@@ -275,6 +304,62 @@ export function OrderTrackerCard({
 
         {lastError && (
           <p className="text-center text-xs font-medium text-muted">{lastError}</p>
+        )}
+
+        {onlinePaymentsEnabled && !isCancelled && order.paymentStatus !== "paid" && (
+          <button
+            type="button"
+            disabled={paying}
+            onClick={() => {
+              void (async () => {
+                setPaying(true);
+                setLastError(null);
+                try {
+                  const res = await fetch("/api/customer/payments/create", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ token, orderNumber: order.orderNumber }),
+                  });
+                  const data = (await res.json()) as {
+                    keyId?: string;
+                    razorpayOrderId?: string;
+                    amount?: number;
+                    currency?: string;
+                    error?: { message?: string };
+                  };
+                  if (!res.ok || !data.keyId || !data.razorpayOrderId) {
+                    setLastError(data.error?.message ?? "Online payment unavailable right now.");
+                    return;
+                  }
+                  const loaded = await loadRazorpayScript();
+                  if (!loaded || !globalThis.window.Razorpay) {
+                    setLastError("Could not load payment window. Please pay at counter.");
+                    return;
+                  }
+                  const checkout = new globalThis.window.Razorpay({
+                    key: data.keyId,
+                    amount: data.amount,
+                    currency: data.currency ?? "INR",
+                    order_id: data.razorpayOrderId,
+                    name: "Snaptech Hospitality",
+                    description: `Order ${order.orderNumber}`,
+                    handler: () => {
+                      void fetchLatest();
+                    },
+                  });
+                  checkout.open();
+                } catch {
+                  setLastError("Network error starting online payment.");
+                } finally {
+                  setPaying(false);
+                }
+              })();
+            }}
+            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-700 disabled:opacity-60"
+          >
+            <CreditCard className="h-4 w-4" />
+            {paying ? "Starting payment..." : `Pay Online (${formatINR(order.totalMinorUnits)})`}
+          </button>
         )}
 
         <div className="grid grid-cols-2 gap-2.5">

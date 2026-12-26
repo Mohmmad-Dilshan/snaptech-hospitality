@@ -1,8 +1,16 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Building2, Check, Copy, Search } from "lucide-react";
+import { Building2, Check, Copy, CreditCard, Search } from "lucide-react";
 import { setOrganizationStatusAction } from "@/modules/admin/actions";
+import {
+  setOrganizationOnlinePaymentsAction,
+  setOrganizationPlanAction,
+} from "@/modules/admin/controls";
+import {
+  VALID_PLAN_CODES,
+  type ValidPlanCode,
+} from "@/modules/features/constants";
 
 export interface AdminOrgRow {
   id: string;
@@ -11,12 +19,15 @@ export interface AdminOrgRow {
   businessType: string;
   status: string;
   createdAt: string;
+  planCode: string;
+  onlinePaymentsEnabled: boolean;
   menuCount?: number;
   qrCount?: number;
   orderCount?: number;
 }
 
 const STATUS_TABS = ["all", "active", "onboarding", "suspended"] as const;
+const PLAN_FILTERS = ["all", ...VALID_PLAN_CODES] as const;
 
 function getStatusBadgeClass(status: string): string {
   if (status === "suspended") return "border-danger/25 bg-danger/10 text-danger";
@@ -24,10 +35,18 @@ function getStatusBadgeClass(status: string): string {
   return "border-success/25 bg-success/10 text-success";
 }
 
-export function OrganizationsTable({ rows }: Readonly<{ rows: AdminOrgRow[] }>) {
+function formatPlan(code: string): string {
+  return code.replaceAll("_", " ");
+}
+
+export function OrganizationsTable({
+  rows,
+  controlsReady = true,
+}: Readonly<{ rows: AdminOrgRow[]; controlsReady?: boolean }>) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_TABS)[number]>("all");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [planFilter, setPlanFilter] = useState<(typeof PLAN_FILTERS)[number]>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [updating, startTransition] = useTransition();
@@ -44,6 +63,7 @@ export function OrganizationsTable({ rows }: Readonly<{ rows: AdminOrgRow[] }>) 
     return rows.filter((r) => {
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
       if (typeFilter !== "all" && r.businessType !== typeFilter) return false;
+      if (planFilter !== "all" && r.planCode !== planFilter) return false;
       if (
         q &&
         !r.name.toLowerCase().includes(q) &&
@@ -54,7 +74,7 @@ export function OrganizationsTable({ rows }: Readonly<{ rows: AdminOrgRow[] }>) 
       }
       return true;
     });
-  }, [rows, query, statusFilter, typeFilter]);
+  }, [rows, query, statusFilter, typeFilter, planFilter]);
 
   const copyId = async (id: string) => {
     try {
@@ -103,25 +123,51 @@ export function OrganizationsTable({ rows }: Readonly<{ rows: AdminOrgRow[] }>) 
         </div>
       </div>
 
-      {/* Business type filter pills */}
-      {businessTypes.length > 2 && (
+      {/* Plan & business type filter pills */}
+      <div className="flex flex-wrap items-center gap-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-semibold text-muted">Type:</span>
-          {businessTypes.map((type) => (
+          <span className="mr-1 text-[11px] font-semibold text-muted">Plan:</span>
+          {PLAN_FILTERS.map((plan) => (
             <button
-              key={type}
+              key={plan}
               type="button"
-              onClick={() => setTypeFilter(type)}
+              onClick={() => setPlanFilter(plan)}
               className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                typeFilter === type
-                  ? "border-amber-400 bg-amber-50 text-amber-900"
+                planFilter === plan
+                  ? "border-primary bg-primary-soft text-primary"
                   : "border-border bg-surface text-muted hover:text-foreground"
               }`}
             >
-              {type.replaceAll("_", " ")}
+              {formatPlan(plan)}
             </button>
           ))}
         </div>
+
+        {businessTypes.length > 2 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-semibold text-muted">Type:</span>
+            {businessTypes.map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setTypeFilter(type)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
+                  typeFilter === type
+                    ? "border-amber-400 bg-amber-50 text-amber-900"
+                    : "border-border bg-surface text-muted hover:text-foreground"
+                }`}
+              >
+                {formatPlan(type)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {!controlsReady && (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
+          Run migration 0012 in Supabase to unlock per-business Plan and Online Payments controls.
+        </p>
       )}
 
       {feedback && (
@@ -156,7 +202,7 @@ export function OrganizationsTable({ rows }: Readonly<{ rows: AdminOrgRow[] }>) 
                   <div className="min-w-0">
                     <h3 className="truncate text-sm font-bold text-foreground">{org.name}</h3>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                      <span className="capitalize">{org.businessType.replaceAll("_", " ")}</span>
+                      <span className="capitalize">{formatPlan(org.businessType)}</span>
                       <span>·</span>
                       <span className="font-mono">{org.slug}</span>
                     </div>
@@ -189,6 +235,56 @@ export function OrganizationsTable({ rows }: Readonly<{ rows: AdminOrgRow[] }>) 
                     <p className="text-[10px] text-muted">Orders</p>
                   </div>
                 </div>
+
+                {/* Master Admin Plan & Online Payments controls */}
+                {controlsReady && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-surface px-3 py-2">
+                    <label className="flex items-center gap-2 text-[11px] font-semibold text-muted">
+                      <span>Plan</span>
+                      <select
+                        value={org.planCode}
+                        disabled={updating}
+                        aria-label={`Plan for ${org.name}`}
+                        onChange={(e) => {
+                          const nextPlan = e.target.value as ValidPlanCode;
+                          startTransition(async () => {
+                            const res = await setOrganizationPlanAction(org.id, nextPlan);
+                            setFeedback({ ok: res.ok, text: res.message });
+                          });
+                        }}
+                        className="rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-bold capitalize text-foreground outline-none focus:border-primary"
+                      >
+                        {VALID_PLAN_CODES.map((code) => (
+                          <option key={code} value={code}>
+                            {formatPlan(code)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <button
+                      type="button"
+                      disabled={updating}
+                      onClick={() =>
+                        startTransition(async () => {
+                          const res = await setOrganizationOnlinePaymentsAction(
+                            org.id,
+                            !org.onlinePaymentsEnabled,
+                          );
+                          setFeedback({ ok: res.ok, text: res.message });
+                        })
+                      }
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-50 ${
+                        org.onlinePaymentsEnabled
+                          ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
+                          : "border-border bg-background text-muted hover:text-foreground"
+                      }`}
+                    >
+                      <CreditCard className="h-3 w-3" />
+                      Online Pay: {org.onlinePaymentsEnabled ? "ON" : "OFF"}
+                    </button>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5">
                   <div className="flex items-center gap-2 text-[11px] text-muted">

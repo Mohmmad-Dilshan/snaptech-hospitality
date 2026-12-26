@@ -15,7 +15,9 @@ import {
   QrCode,
   ReceiptText,
   ScrollText,
+  Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Users,
   UtensilsCrossed,
@@ -38,6 +40,8 @@ export type NavIconKey =
   | "subscription"
   | "overview"
   | "organizations"
+  | "controls"
+  | "settings"
   | "audit"
   | "security";
 
@@ -57,6 +61,8 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   subscription: CreditCard,
   overview: LayoutDashboard,
   organizations: Building2,
+  controls: SlidersHorizontal,
+  settings: Settings2,
   audit: ScrollText,
   security: ShieldCheck,
 };

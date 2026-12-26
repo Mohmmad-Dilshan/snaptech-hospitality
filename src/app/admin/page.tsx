@@ -5,15 +5,80 @@ import {
   ArrowRight,
   Building2,
   ClipboardList,
+  CreditCard,
   QrCode,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
   XCircle,
 } from "lucide-react";
 import { AdminShellGate } from "@/components/admin/admin-shell-gate";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { formatINR } from "@/lib/money";
+import {
+  PLATFORM_FEATURE_META,
+  getPlatformFeatureFlagsWithStatus,
+} from "@/modules/features/flags";
 import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
+
+type OverviewOrgRow = {
+  id: string;
+  name: string;
+  business_type: string;
+  status: string;
+  created_at: string;
+  plan_code?: string | null;
+  online_payments_enabled?: boolean | null;
+};
+
+function countMap(values: string[]): Array<[string, number]> {
+  const counts = new Map<string, number>();
+  for (const val of values) {
+    counts.set(val, (counts.get(val) ?? 0) + 1);
+  }
+  return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+}
+
+function BreakdownCard({
+  title,
+  entries,
+  barClass,
+  emptyLabel,
+}: Readonly<{
+  title: string;
+  entries: Array<[string, number]>;
+  barClass: string;
+  emptyLabel: string;
+}>) {
+  const maxVal = entries[0]?.[1] ?? 1;
+  return (
+    <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6">
+      <h2 className="text-base font-bold text-foreground">{title}</h2>
+      {entries.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted">{emptyLabel}</p>
+      ) : (
+        <div className="space-y-3">
+          {entries.map(([key, count]) => {
+            const pct = Math.max(10, Math.round((count / maxVal) * 100));
+            return (
+              <div key={key} className="space-y-1">
+                <div className="flex justify-between text-xs font-semibold">
+                  <span className="capitalize text-foreground">
+                    {key.replaceAll("_", " ")}
+                  </span>
+                  <span className="text-muted tabular-nums">{count}</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
+                  <div className={`h-full rounded-full ${barClass}`} style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
 
 function AdminOverviewContent() {
   return (
@@ -24,30 +89,54 @@ function AdminOverviewContent() {
     >
       {async () => {
         const admin = createSupabaseAdminClient();
-        const [totalRes, activeRes, suspendedRes, ordersRes, qrRes, usersRes, recentOrgsRes] =
-          await Promise.all([
-            admin.from("organizations").select("id", { count: "exact", head: true }),
-            admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "active"),
-            admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "suspended"),
-            admin.from("orders").select("id", { count: "exact", head: true }),
-            admin.from("qr_codes").select("id", { count: "exact", head: true }),
-            admin.from("user_profiles").select("id", { count: "exact", head: true }),
-            admin
-              .from("organizations")
-              .select("id, name, business_type, status, created_at")
-              .order("created_at", { ascending: false })
-              .limit(100),
-          ]);
+        const [
+          totalRes,
+          activeRes,
+          suspendedRes,
+          ordersRes,
+          qrRes,
+          usersRes,
+          orgsFullRes,
+          flagSnapshot,
+        ] = await Promise.all([
+          admin.from("organizations").select("id", { count: "exact", head: true }),
+          admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "active"),
+          admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "suspended"),
+          admin.from("orders").select("id", { count: "exact", head: true }),
+          admin.from("qr_codes").select("id", { count: "exact", head: true }),
+          admin.from("user_profiles").select("id", { count: "exact", head: true }),
+          admin
+            .from("organizations")
+            .select("id, name, business_type, status, created_at, plan_code, online_payments_enabled")
+            .order("created_at", { ascending: false })
+            .limit(100),
+          getPlatformFeatureFlagsWithStatus(),
+        ]);
 
-        const allOrgs = recentOrgsRes.data ?? [];
-        const recentOrgs = allOrgs.slice(0, 5);
-
-        const typeCounts = new Map<string, number>();
-        for (const org of allOrgs) {
-          typeCounts.set(org.business_type, (typeCounts.get(org.business_type) ?? 0) + 1);
+        let allOrgs: OverviewOrgRow[] = (orgsFullRes.data ?? []) as OverviewOrgRow[];
+        if (orgsFullRes.error) {
+          const fallback = await admin
+            .from("organizations")
+            .select("id, name, business_type, status, created_at")
+            .order("created_at", { ascending: false })
+            .limit(100);
+          allOrgs = (fallback.data ?? []) as OverviewOrgRow[];
         }
-        const typeBreakdown = Array.from(typeCounts.entries()).sort((a, b) => b[1] - a[1]);
-        const maxTypeCount = typeBreakdown[0]?.[1] ?? 1;
+
+        let pendingUpgrades = 0;
+        if (flagSnapshot.migrationReady) {
+          const upgradesRes = await admin
+            .from("plan_upgrade_requests")
+            .select("id", { count: "exact", head: true })
+            .eq("status", "pending");
+          pendingUpgrades = upgradesRes.count ?? 0;
+        }
+
+        const recentOrgs = allOrgs.slice(0, 5);
+        const typeBreakdown = countMap(allOrgs.map((o) => o.business_type));
+        const planBreakdown = countMap(allOrgs.map((o) => o.plan_code ?? "free"));
+        const onlinePayCount = allOrgs.filter((o) => Boolean(o.online_payments_enabled)).length;
+        const enabledFlagsCount = Object.values(flagSnapshot.flags).filter(Boolean).length;
 
         const stats = [
           { label: "Total Businesses", value: totalRes.count ?? 0, href: "/admin/organizations", icon: Building2, tone: "bg-slate-100 text-slate-800" },
@@ -60,23 +149,31 @@ function AdminOverviewContent() {
 
         return (
           <div className="space-y-5">
+            {/* Control Tower hero */}
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-admin-bg px-5 py-5 text-white sm:px-6">
               <div>
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  Verified Admin Session
+                  Verified Admin Session · {enabledFlagsCount}/4 Features ON
                 </div>
                 <h2 className="mt-2 text-lg font-bold tracking-tight">SnapTech Control Tower</h2>
                 <p className="text-xs text-white/60">
-                  Monitor tenant workspaces, enforce policies, and inspect immutable audit logs.
+                  Control feature switches, tenant plans, online payments, and immutable audit logs.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Link
-                  href="/admin/organizations"
-                  className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-[#111315] transition-colors hover:bg-amber-300"
+                  href="/admin/features"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-[#111315] transition-colors hover:bg-amber-300"
                 >
-                  Manage Businesses
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  Feature Controls
+                </Link>
+                <Link
+                  href="/admin/organizations"
+                  className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-white/85 transition-colors hover:bg-white/10"
+                >
+                  Businesses
                 </Link>
                 <Link
                   href="/admin/audit-logs"
@@ -87,6 +184,62 @@ function AdminOverviewContent() {
               </div>
             </div>
 
+            {pendingUpgrades > 0 && (
+              <Link
+                href="/admin/features"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+              >
+                <span>
+                  {pendingUpgrades} pending plan upgrade {pendingUpgrades === 1 ? "request" : "requests"} waiting for your approval.
+                </span>
+                <span className="inline-flex items-center gap-1 font-bold">
+                  Review now <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            )}
+
+            {/* Live Feature Controls Strip */}
+            <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-amber-600" />
+                  <h2 className="text-sm font-bold text-foreground">Live Feature Switches</h2>
+                </div>
+                <Link
+                  href="/admin/features"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                >
+                  Toggle ON/OFF <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                {PLATFORM_FEATURE_META.map((feat) => {
+                  const isOn = flagSnapshot.flags[feat.key];
+                  return (
+                    <Link
+                      key={feat.key}
+                      href="/admin/features"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/60 px-3 py-2.5 transition-colors hover:border-border-strong hover:bg-surface"
+                    >
+                      <span className="truncate text-xs font-semibold text-foreground">
+                        {feat.label.split(" ")[0]} {feat.label.split(" ")[1]}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          isOn
+                            ? "bg-success/15 text-success"
+                            : "bg-surface-subtle text-muted"
+                        }`}
+                      >
+                        {isOn ? "ON" : "OFF"}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* 6 Core Platform KPIs */}
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
               {stats.map((stat) => {
                 const Icon = stat.icon;
@@ -108,7 +261,7 @@ function AdminOverviewContent() {
 
             <div className="grid gap-5 lg:grid-cols-12">
               {/* Recent Signups */}
-              <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6 lg:col-span-7">
+              <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6 lg:col-span-6">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-foreground">Recent Signups</h2>
                   <Link
@@ -122,7 +275,7 @@ function AdminOverviewContent() {
                 {recentOrgs.length === 0 ? (
                   <p className="py-6 text-center text-sm text-muted">No businesses signed up yet.</p>
                 ) : (
-                  <ul className="divide-y divide-border rounded-xl border border-border overflow-hidden">
+                  <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
                     {recentOrgs.map((org) => (
                       <li
                         key={org.id}
@@ -131,7 +284,7 @@ function AdminOverviewContent() {
                         <div className="min-w-0">
                           <p className="truncate font-bold text-foreground">{org.name}</p>
                           <p className="truncate text-[11px] capitalize text-muted">
-                            {org.business_type.replaceAll("_", " ")} · {org.created_at.slice(0, 10)}
+                            {org.business_type.replaceAll("_", " ")} · {(org.plan_code ?? "free").replaceAll("_", " ")} · {org.created_at.slice(0, 10)}
                           </p>
                         </div>
                         <span className="shrink-0 rounded-full bg-surface-subtle px-2.5 py-0.5 text-[10px] font-bold capitalize text-foreground">
@@ -143,35 +296,41 @@ function AdminOverviewContent() {
                 )}
               </section>
 
-              {/* Business Type Breakdown */}
-              <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6 lg:col-span-5">
-                <h2 className="text-base font-bold text-foreground">By Business Type</h2>
-                {typeBreakdown.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted">No breakdown data yet.</p>
-                ) : (
-                  <div className="space-y-3">
-                    {typeBreakdown.map(([type, count]) => {
-                      const pct = Math.max(10, Math.round((count / maxTypeCount) * 100));
-                      return (
-                        <div key={type} className="space-y-1">
-                          <div className="flex justify-between text-xs font-semibold">
-                            <span className="capitalize text-foreground">
-                              {type.replaceAll("_", " ")}
-                            </span>
-                            <span className="text-muted tabular-nums">{count}</span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
-                            <div
-                              className="h-full rounded-full bg-amber-400"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
+              <div className="space-y-5 lg:col-span-6">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <BreakdownCard
+                    title="By Business Type"
+                    entries={typeBreakdown}
+                    barClass="bg-amber-400"
+                    emptyLabel="No breakdown data yet."
+                  />
+                  <BreakdownCard
+                    title="By Active Plan"
+                    entries={planBreakdown}
+                    barClass="bg-primary"
+                    emptyLabel="No plan data yet."
+                  />
+                </div>
+                <div className="surface-panel flex items-center justify-between gap-3 rounded-2xl px-5 py-4">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                      <CreditCard className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="text-xs font-semibold text-muted">Online Payments Enabled</p>
+                      <p className="text-lg font-extrabold text-foreground tabular-nums">
+                        {onlinePayCount} <span className="text-xs font-medium text-muted">/ {allOrgs.length} businesses</span>
+                      </p>
+                    </div>
                   </div>
-                )}
-              </section>
+                  <Link
+                    href="/admin/organizations"
+                    className="text-xs font-bold text-primary hover:underline"
+                  >
+                    Manage →
+                  </Link>
+                </div>
+              </div>
             </div>
 
             <section className="surface-panel rounded-2xl p-5 sm:p-6">

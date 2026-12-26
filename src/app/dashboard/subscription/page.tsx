@@ -1,8 +1,65 @@
-import { Check, Sparkles } from "lucide-react";
+import { Suspense } from "react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
+import {
+  SubscriptionPlansView,
+  type LatestUpgradeRequest,
+} from "@/components/dashboard/subscription-plans-view";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
-import { formatINR } from "@/lib/money";
-import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
+import { createSupabaseServerClient } from "@/lib/database/supabase/server";
+import { getAuthenticatedContext } from "@/modules/auth/session";
+import { getPlatformFeatureFlags } from "@/modules/features/flags";
+
+async function SubscriptionContent() {
+  const [ctx, flags] = await Promise.all([
+    getAuthenticatedContext(),
+    getPlatformFeatureFlags(),
+  ]);
+
+  let currentPlanCode = "free";
+  let latestRequest: LatestUpgradeRequest | null = null;
+
+  if (ctx?.organizationId) {
+    const supabase = await createSupabaseServerClient();
+    const [orgRes, reqRes] = await Promise.all([
+      supabase
+        .from("organizations")
+        .select("plan_code")
+        .eq("id", ctx.organizationId)
+        .maybeSingle(),
+      flags.plan_upgrades
+        ? supabase
+            .from("plan_upgrade_requests")
+            .select("requested_plan_code, status, created_at")
+            .eq("organization_id", ctx.organizationId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+
+    if (orgRes.data?.plan_code) {
+      currentPlanCode = orgRes.data.plan_code;
+    }
+    if (reqRes.data) {
+      latestRequest = {
+        requestedPlanCode: reqRes.data.requested_plan_code,
+        status: reqRes.data.status,
+        createdAt: reqRes.data.created_at,
+      };
+    }
+  }
+
+  const canRequest = ctx?.roleKey === "owner" || ctx?.roleKey === "admin";
+
+  return (
+    <SubscriptionPlansView
+      currentPlanCode={currentPlanCode}
+      upgradesEnabled={flags.plan_upgrades}
+      canRequest={canRequest}
+      latestRequest={latestRequest}
+    />
+  );
+}
 
 export default function SubscriptionPage() {
   return (
@@ -13,72 +70,15 @@ export default function SubscriptionPage() {
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/subscription"
     >
-      <div className="space-y-6">
-        <div className="surface-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6 border-primary/20 bg-primary-soft/40">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white">
-              <Sparkles className="h-3.5 w-3.5" />
-              30-Day Free Trial Active
-            </div>
-            <h2 className="mt-3 text-xl font-bold tracking-tight text-foreground">
-              All features are free for your first month.
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              No card required. Choose a plan below only after your trial ends.
-            </p>
+      <Suspense
+        fallback={
+          <div className="surface-panel rounded-2xl p-6 text-sm text-muted">
+            Loading your plan...
           </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {DEFAULT_PLAN_DEFINITIONS.map((plan) => {
-            const featured = plan.code === "professional";
-            return (
-              <div
-                key={plan.code}
-                className={`flex flex-col justify-between rounded-2xl border p-5 ${
-                  featured
-                    ? "border-primary bg-admin-bg text-white shadow-lg"
-                    : "border-border bg-surface text-foreground"
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold">{plan.name}</h3>
-                    {featured && (
-                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
-                        Popular
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-3 text-2xl font-extrabold tabular-nums">
-                    {formatINR(plan.monthlyPriceMinorUnits).replace(".00", "")}
-                    <span className={`ml-1 text-xs font-normal ${featured ? "text-white/60" : "text-muted"}`}>
-                      /mo
-                    </span>
-                  </p>
-                  <p className={`mt-1 text-[11px] font-semibold ${featured ? "text-emerald-300" : "text-primary"}`}>
-                    First 30 days free
-                  </p>
-                  <ul className={`mt-4 space-y-2 text-xs ${featured ? "text-white/80" : "text-muted"}`}>
-                    <li className="flex items-center gap-2">
-                      <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
-                      Up to {plan.maxOutlets} {plan.maxOutlets === 1 ? "outlet" : "outlets"}
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
-                      Up to {plan.maxStaff} staff accounts
-                    </li>
-                    <li className="flex items-center gap-2">
-                      <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
-                      Up to {plan.maxQrCodes} QR codes
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+        }
+      >
+        <SubscriptionContent />
+      </Suspense>
     </DashboardShell>
   );
 }
