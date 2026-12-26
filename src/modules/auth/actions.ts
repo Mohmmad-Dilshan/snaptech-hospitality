@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/config/env";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import {
@@ -45,7 +46,7 @@ export async function loginAction(
     return { ok: false, message: error.message };
   }
 
-  return { ok: true, message: "Signed in successfully." };
+  redirect("/dashboard");
 }
 
 export async function registerAction(
@@ -85,7 +86,7 @@ export async function registerAction(
 
   return {
     ok: true,
-    message: "Account created. Verify your email before signing in.",
+    message: "Account created. Check your email to verify your account, then sign in.",
   };
 }
 
@@ -120,4 +121,12 @@ export async function forgotPasswordAction(
     ok: true,
     message: "If an account exists for that email, a reset link has been sent.",
   };
+}
+
+export async function logoutAction(): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = await createSupabaseServerClient();
+    await supabase.auth.signOut();
+  }
+  redirect("/login");
 }
