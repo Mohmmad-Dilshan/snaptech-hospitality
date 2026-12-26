@@ -40,10 +40,22 @@ export async function loginAction(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
+  const { data: authData, error } = await supabase.auth.signInWithPassword(parsed.data);
 
   if (error) {
     return { ok: false, message: error.message };
+  }
+
+  if (authData.user?.id) {
+    const { data: profile } = await supabase
+      .from("user_profiles")
+      .select("is_platform_admin")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+
+    if (profile?.is_platform_admin) {
+      redirect("/admin");
+    }
   }
 
   redirect("/dashboard");

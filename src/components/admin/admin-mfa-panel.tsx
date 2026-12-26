@@ -1,10 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Loader2, ShieldCheck, ShieldOff } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/database/supabase/client";
 
 type MfaMode = "loading" | "enroll_idle" | "enroll_verify" | "challenge" | "verified";
+
+function getStatusBadge(mode: MfaMode): { label: string; className: string } {
+  if (mode === "verified") {
+    return {
+      label: "ON · Protected",
+      className: "border-success/25 bg-success/10 text-success",
+    };
+  }
+  if (mode === "challenge") {
+    return {
+      label: "Locked · Verify",
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+    };
+  }
+  return {
+    label: "OFF · Optional",
+    className: "border-border bg-surface-subtle text-muted",
+  };
+}
 
 export function AdminMfaPanel() {
   const [mode, setMode] = useState<MfaMode>("loading");
@@ -31,17 +50,13 @@ export function AdminMfaPanel() {
         }
 
         setFactorId(verifiedFactor.id);
-        if (aal?.currentLevel === "aal2") {
-          setMode("verified");
-        } else {
-          setMode("challenge");
-        }
+        setMode(aal?.currentLevel === "aal2" ? "verified" : "challenge");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not load 2FA status.");
         setMode("enroll_idle");
       }
     };
-    init();
+    void init();
   }, []);
 
   const startEnroll = async () => {
@@ -61,6 +76,26 @@ export function AdminMfaPanel() {
       setQrSvg(data.totp.qr_code);
       setSecret(data.totp.secret);
       setMode("enroll_verify");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disableMfa = async () => {
+    if (!factorId) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { error: unenrollErr } = await supabase.auth.mfa.unenroll({ factorId });
+      if (unenrollErr) {
+        setError(unenrollErr.message);
+        return;
+      }
+      setFactorId(null);
+      setQrSvg(null);
+      setSecret(null);
+      setMode("enroll_idle");
     } finally {
       setBusy(false);
     }
@@ -96,64 +131,89 @@ export function AdminMfaPanel() {
     }
   };
 
+  const badge = getStatusBadge(mode);
+
   return (
-    <div className="surface-panel mx-auto max-w-lg rounded-2xl p-7 space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
-          <ShieldCheck className="h-5 w-5" />
+    <div className="surface-panel rounded-2xl p-6 space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-primary">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-foreground">Two-Factor Authentication (2FA)</h2>
+            <p className="text-xs text-muted">
+              Optional TOTP lock using Google Authenticator or Authy.
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-base font-bold text-foreground">Two-Factor Authentication (2FA)</h2>
-          <p className="text-xs text-muted">
-            Protect Master Admin with Google Authenticator or Authy (TOTP).
-          </p>
-        </div>
+        {mode !== "loading" && (
+          <span
+            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${badge.className}`}
+          >
+            {badge.label}
+          </span>
+        )}
       </div>
 
       {error && (
-        <div role="alert" className="rounded-xl border border-danger/25 bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger">
+        <div
+          role="alert"
+          className="rounded-xl border border-danger/25 bg-danger/10 px-4 py-2.5 text-xs font-medium text-danger"
+        >
           {error}
         </div>
       )}
 
       {mode === "loading" && (
-        <div className="flex items-center gap-2 text-sm text-muted">
+        <div className="flex items-center gap-2 text-xs text-muted">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Checking 2FA status...
+          <span>Checking 2FA status...</span>
         </div>
       )}
 
       {mode === "verified" && (
-        <div className="flex items-start gap-3 rounded-xl border border-success/25 bg-success/10 p-4 text-sm font-medium text-success">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
-          <span>
-            2FA is enabled and verified for this session (AAL2). Password alone cannot access admin
-            controls.
-          </span>
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 rounded-xl border border-success/25 bg-success/10 p-4 text-xs font-medium text-success">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              2FA is enabled and verified for this session (AAL2). Password alone cannot access admin
+              controls.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void disableMfa()}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-danger/25 bg-danger/10 px-3.5 text-xs font-semibold text-danger transition-colors hover:bg-danger/20 disabled:opacity-50"
+          >
+            <ShieldOff className="h-3.5 w-3.5" />
+            <span>{busy ? "Disabling..." : "Turn OFF 2FA"}</span>
+          </button>
         </div>
       )}
 
       {mode === "enroll_idle" && (
         <div className="space-y-4">
-          <p className="text-sm text-muted">
-            2FA is not enabled yet on this admin account. Turn it on to require a 6-digit code
-            every time you open Master Admin.
+          <p className="text-xs leading-relaxed text-muted">
+            2FA is currently <strong>OFF</strong> on this account so you can access Master Admin
+            easily. Turn it ON anytime for extra protection.
           </p>
           <button
             type="button"
             disabled={busy}
-            onClick={startEnroll}
-            className="btn-dark"
+            onClick={() => void startEnroll()}
+            className="btn-primary !h-10 !text-xs"
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {busy ? "Preparing..." : "Enable 2FA Authenticator"}
+            <span>{busy ? "Preparing..." : "Turn ON 2FA Authenticator"}</span>
           </button>
         </div>
       )}
 
       {mode === "enroll_verify" && (
-        <form onSubmit={verifyCode} className="space-y-4">
-          <p className="text-sm text-muted">
+        <form onSubmit={(e) => void verifyCode(e)} className="space-y-4">
+          <p className="text-xs text-muted">
             Scan this QR code in Google Authenticator or Authy, then enter the 6-digit code below.
           </p>
           {qrSvg && (
@@ -179,16 +239,16 @@ export function AdminMfaPanel() {
             placeholder="000000"
             className="input-field text-center font-mono text-lg tracking-[0.4em]"
           />
-          <button type="submit" disabled={busy} className="btn-dark w-full">
+          <button type="submit" disabled={busy} className="btn-primary !h-10 w-full !text-xs">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {busy ? "Verifying..." : "Verify & Activate 2FA"}
+            <span>{busy ? "Verifying..." : "Verify & Turn ON 2FA"}</span>
           </button>
         </form>
       )}
 
       {mode === "challenge" && (
-        <form onSubmit={verifyCode} className="space-y-4">
-          <p className="text-sm text-muted">
+        <form onSubmit={(e) => void verifyCode(e)} className="space-y-4">
+          <p className="text-xs text-muted">
             Enter the 6-digit code from your authenticator app to unlock Master Admin.
           </p>
           <input
@@ -200,9 +260,9 @@ export function AdminMfaPanel() {
             placeholder="000000"
             className="input-field text-center font-mono text-lg tracking-[0.4em]"
           />
-          <button type="submit" disabled={busy} className="btn-dark w-full">
+          <button type="submit" disabled={busy} className="btn-primary !h-10 w-full !text-xs">
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {busy ? "Verifying..." : "Unlock Master Admin"}
+            <span>{busy ? "Verifying..." : "Unlock Master Admin"}</span>
           </button>
         </form>
       )}
