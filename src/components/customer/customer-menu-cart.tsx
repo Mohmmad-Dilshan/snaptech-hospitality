@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   ChevronUp,
   Clock,
+  Globe,
   Image as ImageIcon,
   Loader2,
   Minus,
@@ -12,10 +13,15 @@ import {
   ShoppingBag,
   Sparkles,
   Tag,
+  Trash2,
   X,
 } from "lucide-react";
 import { calculateTaxMinorUnits, formatINR } from "@/lib/money";
+import { buildOptimizedCloudinaryUrl } from "@/lib/storage/cloudinary-url";
+import { CUSTOMER_COPY, type CustomerLang } from "@/lib/i18n/customer";
 import { DietaryMark } from "@/components/shared/dietary-mark";
+import { DishDetailModal } from "@/components/customer/dish-detail-modal";
+import { QuickServiceBar } from "@/components/customer/quick-service-bar";
 import {
   OrderTrackerCard,
   type TrackedOrder,
@@ -41,23 +47,59 @@ interface CustomerMenuCartProps {
   readonly token: string;
   readonly items: readonly PublicMenuItem[];
   readonly tableLabel?: string;
+  readonly showQuickService?: boolean;
 }
 
-function getStorageKey(token: string): string {
+function getOrderStorageKey(token: string): string {
   return `snaptech_active_order_${token.slice(0, 16)}`;
+}
+
+function getCartStorageKey(token: string): string {
+  return `snaptech_cart_${token.slice(0, 16)}`;
 }
 
 function formatPriceShort(paise: number): string {
   return formatINR(paise).replace(".00", "");
 }
 
+function safeParseCart(raw: string | null): Record<string, number> {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const clean: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 50) {
+        clean[key] = value;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function persistCart(token: string, nextCart: Record<string, number>): void {
+  try {
+    if (Object.keys(nextCart).length === 0) {
+      globalThis.localStorage.removeItem(getCartStorageKey(token));
+    } else {
+      globalThis.localStorage.setItem(getCartStorageKey(token), JSON.stringify(nextCart));
+    }
+  } catch {
+    // Ignore storage quota/privacy restrictions.
+  }
+}
+
 function QtyControl({
   item,
   qty,
+  addLabel,
   onChange,
 }: Readonly<{
   item: PublicMenuItem;
   qty: number;
+  addLabel: string;
   onChange: (id: string, delta: number) => void;
 }>) {
   if (qty === 0) {
@@ -65,10 +107,10 @@ function QtyControl({
       <button
         type="button"
         onClick={() => onChange(item.id, 1)}
-        className="inline-flex h-9 items-center gap-1 rounded-xl border border-primary/30 bg-primary-soft px-4 text-xs font-bold text-primary hover:bg-primary hover:text-white transition-colors"
+        className="inline-flex h-9 items-center gap-1 rounded-xl border border-primary/30 bg-primary-soft px-3.5 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-white"
       >
         <Plus className="h-3.5 w-3.5" />
-        Add
+        {addLabel}
       </button>
     );
   }
@@ -94,13 +136,39 @@ function QtyControl({
   );
 }
 
-export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartProps) {
+export function CustomerMenuCart({
+  token,
+  items,
+  tableLabel,
+  showQuickService = false,
+}: CustomerMenuCartProps) {
+  const [lang, setLang] = useState<CustomerLang>("en");
+  const copy = CUSTOMER_COPY[lang];
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [vegOnly, setVegOnly] = useState(false);
   const [offersOnly, setOffersOnly] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [selectedDish, setSelectedDish] = useState<PublicMenuItem | null>(null);
+
+  const [cartOverride, setCartOverride] = useState<Record<string, number> | null>(null);
+  const storedCartRaw = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return globalThis.localStorage.getItem(getCartStorageKey(token));
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const cart = useMemo(
+    () => cartOverride ?? safeParseCart(storedCartRaw),
+    [cartOverride, storedCartRaw],
+  );
+
   const [notes, setNotes] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -114,7 +182,7 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     () => () => {},
     () => {
       try {
-        const stored = globalThis.localStorage.getItem(getStorageKey(token));
+        const stored = globalThis.localStorage.getItem(getOrderStorageKey(token));
         return stored && /^ORD-[A-Z0-9]{4,12}$/.test(stored) ? stored : null;
       } catch {
         return null;
@@ -123,7 +191,22 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     () => null,
   );
   const savedOrderNo = orderOverrideNo === undefined ? storedOrderNo : orderOverrideNo;
-  const setSavedOrderNo = (value: string | null) => setOrderOverrideNo(value);
+
+  const updateCart = (next: Record<string, number>) => {
+    setCartOverride(next);
+    persistCart(token, next);
+  };
+
+  const changeQty = (id: string, delta: number) => {
+    const next = Math.max(0, Math.min(50, (cart[id] ?? 0) + delta));
+    const copyCart = { ...cart };
+    if (next === 0) {
+      delete copyCart[id];
+    } else {
+      copyCart[id] = next;
+    }
+    updateCart(copyCart);
+  };
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(items.map((i) => i.categoryName))).sort((a, b) =>
@@ -132,13 +215,15 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     return ["All", ...unique];
   }, [items]);
 
-  const featuredOrOfferItems = useMemo(() => {
-    return items.filter(
-      (i) =>
-        i.isFeatured ||
-        computeDiscountInfo(i.basePriceMinorUnits, i.compareAtPriceMinorUnits).hasDiscount,
-    );
-  }, [items]);
+  const featuredOrOfferItems = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          i.isFeatured ||
+          computeDiscountInfo(i.basePriceMinorUnits, i.compareAtPriceMinorUnits).hasDiscount,
+      ),
+    [items],
+  );
 
   const hasAnyOffer = useMemo(
     () =>
@@ -171,11 +256,13 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     });
   }, [items, search, category, vegOnly, offersOnly]);
 
-  const cartItems = useMemo(() => {
-    return items
-      .map((item) => ({ item, qty: cart[item.id] ?? 0 }))
-      .filter((entry) => entry.qty > 0);
-  }, [items, cart]);
+  const cartItems = useMemo(
+    () =>
+      items
+        .map((item) => ({ item, qty: cart[item.id] ?? 0 }))
+        .filter((entry) => entry.qty > 0),
+    [items, cart],
+  );
 
   const {
     totalCount,
@@ -210,16 +297,11 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     };
   }, [cartItems]);
 
-  const changeQty = (id: string, delta: number) => {
-    setCart((prev) => {
-      const next = Math.max(0, (prev[id] ?? 0) + delta);
-      if (next === 0) {
-        const copy = { ...prev };
-        delete copy[id];
-        return copy;
-      }
-      return { ...prev, [id]: next };
-    });
+  const clearFilters = () => {
+    setSearch("");
+    setCategory("All");
+    setVegOnly(false);
+    setOffersOnly(false);
   };
 
   const openSavedOrderTracker = async () => {
@@ -233,9 +315,9 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
       });
       const data = await res.json();
       if (!res.ok || !data?.order) {
-        setSavedOrderNo(null);
+        setOrderOverrideNo(null);
         try {
-          globalThis.localStorage.removeItem(getStorageKey(token));
+          globalThis.localStorage.removeItem(getOrderStorageKey(token));
         } catch {
           // ignore
         }
@@ -265,9 +347,9 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
         notes: notes.trim() || undefined,
-        items: Object.entries(cart).map(([menuItemId, quantity]) => ({
-          menuItemId,
-          quantity,
+        items: cartItems.map(({ item, qty }) => ({
+          menuItemId: item.id,
+          quantity: qty,
         })),
       };
 
@@ -283,13 +365,13 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
       }
       const nextOrder = data.order as TrackedOrder;
       setTrackedOrder(nextOrder);
-      setSavedOrderNo(nextOrder.orderNumber);
+      setOrderOverrideNo(nextOrder.orderNumber);
       try {
-        globalThis.localStorage.setItem(getStorageKey(token), nextOrder.orderNumber);
+        globalThis.localStorage.setItem(getOrderStorageKey(token), nextOrder.orderNumber);
       } catch {
         // ignore storage errors
       }
-      setCart({});
+      updateCart({});
       setNotes("");
       setCartOpen(false);
     } catch {
@@ -299,24 +381,50 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
     }
   };
 
+  const langToggle = (
+    <div className="flex items-center justify-end">
+      <button
+        type="button"
+        onClick={() => setLang((prev) => (prev === "en" ? "hi" : "en"))}
+        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[11px] font-bold text-foreground shadow-xs hover:border-primary/40 hover:text-primary"
+      >
+        <Globe className="h-3.5 w-3.5 text-primary" />
+        <span>{lang === "en" ? "हिंदी में देखें" : "Switch to English"}</span>
+      </button>
+    </div>
+  );
+
   if (trackedOrder) {
     return (
-      <OrderTrackerCard
-        token={token}
-        initialOrder={trackedOrder}
-        tableLabel={tableLabel}
-        onOrderMore={() => setTrackedOrder(null)}
-      />
+      <div className="space-y-3">
+        {langToggle}
+        <OrderTrackerCard
+          token={token}
+          initialOrder={trackedOrder}
+          tableLabel={tableLabel}
+          lang={lang}
+          onOrderMore={() => setTrackedOrder(null)}
+        />
+      </div>
     );
   }
 
+  const hasActiveFilters =
+    Boolean(search.trim()) || category !== "All" || vegOnly || offersOnly;
+
   return (
     <div className="space-y-4 pb-32">
+      {/* Compact language switch + optional quick service bar */}
+      <div className="space-y-3">
+        {langToggle}
+        {showQuickService && <QuickServiceBar token={token} lang={lang} />}
+      </div>
+
       {/* Return-to-active-order banner */}
       {savedOrderNo && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-soft px-4 py-3">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-primary">Active order placed</p>
+            <p className="text-xs font-bold text-primary">{copy.activeOrderPlaced}</p>
             <p className="truncate font-mono text-[11px] font-semibold text-foreground">
               {savedOrderNo}
             </p>
@@ -327,7 +435,7 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
             onClick={() => void openSavedOrderTracker()}
             className="btn-primary !h-8 shrink-0 !px-3 !text-xs"
           >
-            {loadingSavedOrder ? "Loading..." : "Track Order"}
+            {loadingSavedOrder ? copy.sending : copy.trackOrder}
           </button>
         </div>
       )}
@@ -337,7 +445,7 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
         <section className="space-y-2.5">
           <div className="flex items-center gap-1.5 px-0.5 text-xs font-extrabold uppercase tracking-wider text-foreground">
             <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-            Today&apos;s Specials &amp; Offers
+            {copy.specialsTitle}
           </div>
           <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
             {featuredOrOfferItems.slice(0, 8).map((item) => {
@@ -351,11 +459,15 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                   key={`spec-${item.id}`}
                   className="w-44 shrink-0 overflow-hidden rounded-2xl border border-border bg-surface shadow-xs"
                 >
-                  <div className="relative h-28 w-full bg-surface-subtle">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDish(item)}
+                    className="relative block h-28 w-full bg-surface-subtle text-left"
+                  >
                     {item.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={item.imageUrl}
+                        src={buildOptimizedCloudinaryUrl(item.imageUrl)}
                         alt={item.name}
                         className="h-full w-full object-cover"
                       />
@@ -369,14 +481,18 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                         {discount.discountPercent}% OFF
                       </span>
                     )}
-                  </div>
-                  <div className="p-3 space-y-2">
-                    <div className="flex items-center gap-1.5">
+                  </button>
+                  <div className="space-y-2 p-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDish(item)}
+                      className="flex w-full min-w-0 items-center gap-1.5 text-left"
+                    >
                       <DietaryMark type={item.dietaryType} />
                       <h3 className="truncate text-xs font-bold text-foreground">{item.name}</h3>
-                    </div>
+                    </button>
                     <div className="flex items-center justify-between gap-2">
-                      <div className="tabular-nums leading-tight">
+                      <div className="leading-tight tabular-nums">
                         <div className="text-sm font-extrabold text-foreground">
                           {formatPriceShort(item.basePriceMinorUnits)}
                         </div>
@@ -390,13 +506,13 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                         <button
                           type="button"
                           onClick={() => changeQty(item.id, 1)}
-                          className="rounded-lg bg-primary-soft px-2.5 py-1 text-[11px] font-bold text-primary hover:bg-primary hover:text-white transition-colors"
+                          className="rounded-lg bg-primary-soft px-2.5 py-1 text-[11px] font-bold text-primary transition-colors hover:bg-primary hover:text-white"
                         >
-                          + Add
+                          + {copy.add}
                         </button>
                       ) : (
                         <span className="rounded-lg bg-primary px-2 py-1 text-[11px] font-bold text-white tabular-nums">
-                          {qty} in cart
+                          {copy.inCart(qty)}
                         </span>
                       )}
                     </div>
@@ -411,12 +527,12 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
       {/* Search + Quick Filters */}
       <div className="space-y-2.5">
         <div className="flex items-center gap-2">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search dishes or drinks..."
+              placeholder={copy.searchPlaceholder}
               className="input-field !pl-10"
             />
           </div>
@@ -424,14 +540,14 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
             type="button"
             onClick={() => setVegOnly((prev) => !prev)}
             aria-pressed={vegOnly}
-            className={`shrink-0 inline-flex h-[42px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+            className={`inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
               vegOnly
                 ? "border-emerald-600 bg-emerald-50 text-emerald-800"
                 : "border-border bg-surface text-muted hover:text-foreground"
             }`}
           >
             <DietaryMark type="veg" />
-            Veg
+            {copy.veg}
           </button>
         </div>
 
@@ -441,14 +557,14 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
               type="button"
               onClick={() => setOffersOnly((prev) => !prev)}
               aria-pressed={offersOnly}
-              className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
                 offersOnly
                   ? "border-emerald-600 bg-emerald-600 text-white"
                   : "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
               }`}
             >
               <Tag className="h-3 w-3" />
-              Offers
+              {copy.offers}
             </button>
           )}
           {categories.length > 2 &&
@@ -463,7 +579,7 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                     : "border border-border bg-surface text-muted hover:text-foreground"
                 }`}
               >
-                {cat}
+                {cat === "All" ? copy.all : cat}
               </button>
             ))}
         </div>
@@ -479,8 +595,17 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
       )}
 
       {filteredItems.length === 0 ? (
-        <div className="surface-panel rounded-2xl p-8 text-center text-sm text-muted">
-          No matching menu items found.
+        <div className="surface-panel space-y-3 rounded-2xl p-8 text-center">
+          <p className="text-sm text-muted">{copy.noMatches}</p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="btn-secondary !h-9 !px-4 !text-xs"
+            >
+              {copy.clearFilters}
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
@@ -493,13 +618,17 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
             return (
               <div
                 key={item.id}
-                className="flex items-start gap-3.5 rounded-2xl border border-border bg-surface p-3.5 shadow-xs transition-colors hover:border-border-strong"
+                className="flex min-w-0 items-start gap-3.5 rounded-2xl border border-border bg-surface p-3.5 shadow-xs transition-colors hover:border-border-strong"
               >
-                <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-subtle">
+                <button
+                  type="button"
+                  onClick={() => setSelectedDish(item)}
+                  className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-subtle"
+                >
                   {item.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={item.imageUrl}
+                      src={buildOptimizedCloudinaryUrl(item.imageUrl)}
                       alt={item.name}
                       className="h-full w-full object-cover"
                     />
@@ -513,13 +642,17 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                       {discount.discountPercent}% OFF
                     </span>
                   )}
-                </div>
+                </button>
 
                 <div className="flex min-h-24 min-w-0 flex-1 flex-col justify-between">
-                  <div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDish(item)}
+                    className="w-full min-w-0 text-left"
+                  >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <DietaryMark type={item.dietaryType} />
-                      <h3 className="truncate text-[15px] font-bold text-foreground">
+                      <h3 className="max-w-full truncate text-[15px] font-bold text-foreground">
                         {item.name}
                       </h3>
                       {item.badgeLabel && (
@@ -529,9 +662,9 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                       )}
                     </div>
                     <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                      <span>{item.categoryName}</span>
+                      <span className="truncate">{item.categoryName}</span>
                       <span>·</span>
-                      <span className="inline-flex items-center gap-0.5 tabular-nums">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums">
                         <Clock className="h-3 w-3" />~{item.prepTimeMinutes} min
                       </span>
                     </p>
@@ -540,7 +673,7 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                         {item.description}
                       </p>
                     )}
-                  </div>
+                  </button>
 
                   <div className="mt-2.5 flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
@@ -553,13 +686,18 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                             {formatPriceShort(item.compareAtPriceMinorUnits)}
                           </span>
                           <span className="text-[10px] font-bold text-success">
-                            Save {formatPriceShort(discount.savingsMinorUnits)}
+                            {copy.saveChip(formatPriceShort(discount.savingsMinorUnits))}
                           </span>
                         </>
                       )}
                     </div>
 
-                    <QtyControl item={item} qty={qty} onChange={changeQty} />
+                    <QtyControl
+                      item={item}
+                      qty={qty}
+                      addLabel={copy.add}
+                      onChange={changeQty}
+                    />
                   </div>
                 </div>
               </div>
@@ -568,37 +706,61 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
         </div>
       )}
 
+      {/* Dish Quick-View Detail Sheet */}
+      {selectedDish && (
+        <DishDetailModal
+          item={selectedDish}
+          qty={cart[selectedDish.id] ?? 0}
+          lang={lang}
+          onClose={() => setSelectedDish(null)}
+          onChangeQty={changeQty}
+        />
+      )}
+
       {/* Expandable Cart Sheet */}
       {totalCount > 0 && cartOpen && (
         <dialog
           open
           aria-modal="true"
-          aria-label="Your order summary"
+          aria-label={copy.yourOrder}
           className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-end justify-center border-0 bg-black/45 p-0 backdrop-blur-[2px]"
         >
-          <div className="w-full max-w-xl rounded-t-3xl border border-border bg-surface p-5 shadow-2xl space-y-4">
+          <div className="max-h-[92dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-t-3xl border border-border bg-surface p-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h2 className="text-base font-bold text-foreground">Your Order</h2>
+                <h2 className="text-base font-bold text-foreground">{copy.yourOrder}</h2>
                 <p className="text-xs text-muted">
-                  {totalCount} {totalCount === 1 ? "item" : "items"}
+                  {copy.itemsLabel(totalCount)}
                   {tableLabel ? ` · ${tableLabel}` : ""}
                 </p>
               </div>
-              <button
-                type="button"
-                aria-label="Close order summary"
-                onClick={() => setCartOpen(false)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCart({});
+                    setCartOpen(false);
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-xl border border-border px-2.5 text-[11px] font-semibold text-muted hover:text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {copy.clearCart}
+                </button>
+                <button
+                  type="button"
+                  aria-label={copy.close}
+                  onClick={() => setCartOpen(false)}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {totalSavingsMinorUnits > 0 && (
               <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 tabular-nums">
                 <Tag className="h-3.5 w-3.5 shrink-0" />
-                Yay! You&apos;re saving {formatPriceShort(totalSavingsMinorUnits)} on this order.
+                {copy.savingBanner(formatPriceShort(totalSavingsMinorUnits))}
               </div>
             )}
 
@@ -643,14 +805,14 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
               <input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Your name (optional)"
+                placeholder={copy.namePlaceholder}
                 maxLength={80}
                 className="input-field !text-xs"
               />
               <input
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="Phone (optional)"
+                placeholder={copy.phonePlaceholder}
                 type="tel"
                 maxLength={20}
                 className="input-field !text-xs"
@@ -660,21 +822,21 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
             <input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Note for kitchen (e.g. less spicy, no sugar)"
+              placeholder={copy.notePlaceholder}
               className="input-field !text-xs"
             />
 
             <div className="space-y-1.5 rounded-2xl border border-border bg-background px-3.5 py-3 text-xs">
               <div className="flex justify-between text-muted tabular-nums">
-                <span>Item total</span>
+                <span>{copy.itemTotal}</span>
                 <span>{formatINR(subtotalMinorUnits)}</span>
               </div>
               <div className="flex justify-between text-muted tabular-nums">
-                <span>GST</span>
+                <span>{copy.gst}</span>
                 <span>{formatINR(taxMinorUnits)}</span>
               </div>
               <div className="flex justify-between border-t border-border pt-1.5 text-sm font-extrabold text-foreground tabular-nums">
-                <span>To pay</span>
+                <span>{copy.toPay}</span>
                 <span>{formatINR(grandTotalMinorUnits)}</span>
               </div>
             </div>
@@ -687,8 +849,8 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
             >
               {placing && <Loader2 className="h-4 w-4 animate-spin" />}
               {placing
-                ? "Sending to kitchen..."
-                : `Place order · ${formatINR(grandTotalMinorUnits)}`}
+                ? copy.sendingToKitchen
+                : `${copy.placeOrder} · ${formatINR(grandTotalMinorUnits)}`}
             </button>
           </div>
         </dialog>
@@ -700,7 +862,7 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
           <div className="mx-auto max-w-xl overflow-hidden rounded-2xl bg-admin-bg text-white shadow-2xl">
             {totalSavingsMinorUnits > 0 && (
               <div className="bg-emerald-600 px-4 py-1 text-center text-[11px] font-bold text-white tabular-nums">
-                You&apos;re saving {formatPriceShort(totalSavingsMinorUnits)} on this order!
+                {copy.savingBanner(formatPriceShort(totalSavingsMinorUnits))}
               </div>
             )}
             <div className="flex items-center justify-between gap-3 p-3.5">
@@ -714,12 +876,12 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                 </span>
                 <div className="min-w-0">
                   <p className="flex items-center gap-1 text-xs font-medium text-white/70">
-                    {totalCount} {totalCount === 1 ? "item" : "items"} · View cart
+                    {copy.itemsLabel(totalCount)} · {copy.viewCart}
                     <ChevronUp className="h-3.5 w-3.5" />
                   </p>
                   <p className="text-base font-extrabold tabular-nums">
                     {formatINR(grandTotalMinorUnits)}{" "}
-                    <span className="text-[11px] font-normal text-white/60">incl. GST</span>
+                    <span className="text-[11px] font-normal text-white/60">{copy.inclGst}</span>
                   </p>
                 </div>
               </button>
@@ -727,9 +889,9 @@ export function CustomerMenuCart({ token, items, tableLabel }: CustomerMenuCartP
                 type="button"
                 disabled={placing}
                 onClick={() => setCartOpen(true)}
-                className="shrink-0 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white hover:bg-primary-dark transition-colors"
+                className="shrink-0 rounded-xl bg-primary px-5 py-2.5 text-xs font-bold text-white transition-colors hover:bg-primary-dark"
               >
-                Checkout
+                {copy.checkout}
               </button>
             </div>
           </div>

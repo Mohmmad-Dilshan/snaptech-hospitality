@@ -8,10 +8,12 @@ import {
   Clock,
   Copy,
   RefreshCw,
+  Star,
   UtensilsCrossed,
   XCircle,
 } from "lucide-react";
 import { formatINR } from "@/lib/money";
+import { CUSTOMER_COPY, type CustomerLang } from "@/lib/i18n/customer";
 
 export interface TrackedOrderItem {
   itemName: string;
@@ -33,11 +35,11 @@ export interface TrackedOrder {
 }
 
 const PROGRESS_STEPS = [
-  { key: "pending", label: "Received", icon: Clock },
-  { key: "confirmed", label: "Confirmed", icon: Check },
-  { key: "preparing", label: "Preparing", icon: ChefHat },
-  { key: "ready", label: "Ready", icon: UtensilsCrossed },
-  { key: "served", label: "Served", icon: CheckCircle2 },
+  { key: "pending", icon: Clock },
+  { key: "confirmed", icon: Check },
+  { key: "preparing", icon: ChefHat },
+  { key: "ready", icon: UtensilsCrossed },
+  { key: "served", icon: CheckCircle2 },
 ] as const;
 
 const TERMINAL_STATUSES = new Set(["served", "completed", "cancelled"]);
@@ -48,39 +50,31 @@ function getStepIndex(status: string): number {
   return idx === -1 ? 0 : idx;
 }
 
-function getStatusHeadline(status: string): string {
-  switch (status) {
-    case "confirmed":
-      return "Order accepted!";
-    case "preparing":
-      return "Chef is preparing your food";
-    case "ready":
-      return "Your order is ready!";
-    case "served":
-    case "completed":
-      return "Enjoy your meal!";
-    case "cancelled":
-      return "Order was cancelled";
-    default:
-      return "Order sent to kitchen!";
-  }
-}
-
 export function OrderTrackerCard({
   token,
   initialOrder,
   tableLabel,
+  lang = "en",
   onOrderMore,
 }: Readonly<{
   token: string;
   initialOrder: TrackedOrder;
   tableLabel?: string;
+  lang?: CustomerLang;
   onOrderMore: () => void;
 }>) {
+  const copy = CUSTOMER_COPY[lang];
   const [order, setOrder] = useState<TrackedOrder>(initialOrder);
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
+
+  // Post-order star rating state
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [submittingRating, setSubmittingRating] = useState(false);
+  const [ratingDone, setRatingDone] = useState(false);
+  const [ratingError, setRatingError] = useState<string | null>(null);
 
   const isTerminal = TERMINAL_STATUSES.has(order.status);
 
@@ -88,10 +82,7 @@ export function OrderTrackerCard({
     setRefreshing(true);
     setLastError(null);
     try {
-      const qs = new URLSearchParams({
-        token,
-        orderNumber: order.orderNumber,
-      });
+      const qs = new URLSearchParams({ token, orderNumber: order.orderNumber });
       const res = await fetch(`/api/customer/orders/status?${qs.toString()}`, {
         cache: "no-store",
       });
@@ -126,154 +117,252 @@ export function OrderTrackerCard({
     }
   };
 
+  const submitFeedback = async () => {
+    if (rating < 1) return;
+    setSubmittingRating(true);
+    setRatingError(null);
+    try {
+      const res = await fetch("/api/customer/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          orderNumber: order.orderNumber,
+          rating,
+          comment: comment.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRatingError(data?.error?.message ?? "Could not save rating.");
+        return;
+      }
+      setRatingDone(true);
+    } catch {
+      setRatingError("Network error while sending rating.");
+    } finally {
+      setSubmittingRating(false);
+    }
+  };
+
   const currentIdx = getStepIndex(order.status);
   const isCancelled = order.status === "cancelled";
+  const headline =
+    copy.statusHeadlines[order.status as keyof typeof copy.statusHeadlines] ??
+    copy.statusHeadlines.pending;
 
   return (
-    <div className="surface-panel space-y-5 rounded-3xl p-6 sm:p-7">
-      <div className="text-center">
-        <div
-          className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
-            isCancelled ? "bg-danger/10 text-danger" : "bg-success/10 text-success"
-          }`}
-        >
-          {isCancelled ? (
-            <XCircle className="h-8 w-8" />
-          ) : (
-            <CheckCircle2 className="h-8 w-8" />
-          )}
-        </div>
-        <h2 className="mt-3 text-xl font-extrabold tracking-tight text-foreground">
-          {getStatusHeadline(order.status)}
-        </h2>
-        <p className="mt-1 text-xs text-muted">
-          {isTerminal
-            ? "Thanks for ordering with us."
-            : "Live status updates automatically every few seconds"}
-          {tableLabel ? ` · ${tableLabel}` : ""}
-        </p>
-      </div>
-
-      {/* Live 5-step progress tracker */}
-      {!isCancelled && (
-        <div className="grid grid-cols-5 gap-1 pt-1">
-          {PROGRESS_STEPS.map((step, idx) => {
-            const Icon = step.icon;
-            const done = idx <= currentIdx;
-            const current = idx === currentIdx && !isTerminal;
-            return (
-              <div key={step.key} className="flex flex-col items-center text-center">
-                <div
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all ${
-                    done
-                      ? "border-primary bg-primary text-white"
-                      : "border-border bg-background text-muted"
-                  } ${current ? "ring-4 ring-primary/15" : ""}`}
-                >
-                  <Icon className="h-4 w-4" />
-                </div>
-                <span
-                  className={`mt-1.5 text-[10px] font-semibold leading-tight ${
-                    done ? "text-foreground" : "text-muted"
-                  }`}
-                >
-                  {step.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Order meta & bill summary */}
-      <div className="space-y-2.5 rounded-2xl border border-border bg-background p-4 text-sm">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted">Order #</span>
-          <button
-            type="button"
-            onClick={() => void copyOrderNo()}
-            className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-foreground hover:text-primary"
-          >
-            {order.orderNumber}
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-success" />
-            ) : (
-              <Copy className="h-3.5 w-3.5 text-muted" />
-            )}
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted">Payment</span>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize ${
-              order.paymentStatus === "paid"
-                ? "bg-success/10 text-success"
-                : "bg-amber-50 text-amber-800"
+    <div className="space-y-4">
+      <div className="surface-panel space-y-5 rounded-3xl p-5 sm:p-7">
+        <div className="text-center">
+          <div
+            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full ${
+              isCancelled ? "bg-danger/10 text-danger" : "bg-success/10 text-success"
             }`}
           >
-            {order.paymentStatus === "paid" ? "Paid" : "Pay at table / counter"}
-          </span>
+            {isCancelled ? (
+              <XCircle className="h-8 w-8" />
+            ) : (
+              <CheckCircle2 className="h-8 w-8" />
+            )}
+          </div>
+          <h2 className="mt-3 text-xl font-extrabold tracking-tight text-foreground">
+            {headline}
+          </h2>
+          <p className="mt-1 text-xs text-muted">
+            {isTerminal ? copy.thanksOrder : copy.liveUpdatesHint}
+            {tableLabel ? ` · ${tableLabel}` : ""}
+          </p>
         </div>
 
-        {order.items && order.items.length > 0 && (
-          <ul className="space-y-1 border-t border-border pt-2.5 text-xs">
-            {order.items.map((it, idx) => (
-              <li key={`${it.itemName}-${idx}`} className="flex justify-between gap-2">
-                <span className="truncate text-foreground">
-                  {it.quantity}× {it.itemName}
-                </span>
-                <span className="shrink-0 font-semibold text-foreground tabular-nums">
-                  {formatINR(it.lineTotalMinorUnits)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {order.subtotalMinorUnits != null && order.taxMinorUnits != null && (
-          <div className="space-y-1 border-t border-border pt-2 text-xs text-muted">
-            <div className="flex justify-between tabular-nums">
-              <span>Item total</span>
-              <span>{formatINR(order.subtotalMinorUnits)}</span>
-            </div>
-            <div className="flex justify-between tabular-nums">
-              <span>GST</span>
-              <span>{formatINR(order.taxMinorUnits)}</span>
-            </div>
+        {/* Live 5-step progress tracker */}
+        {!isCancelled && (
+          <div className="grid grid-cols-5 gap-1 pt-1">
+            {PROGRESS_STEPS.map((step, idx) => {
+              const Icon = step.icon;
+              const done = idx <= currentIdx;
+              const current = idx === currentIdx && !isTerminal;
+              return (
+                <div key={step.key} className="flex flex-col items-center text-center">
+                  <div
+                    className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all ${
+                      done
+                        ? "border-primary bg-primary text-white"
+                        : "border-border bg-background text-muted"
+                    } ${current ? "ring-4 ring-primary/15" : ""}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <span
+                    className={`mt-1.5 text-[10px] font-semibold leading-tight ${
+                      done ? "text-foreground" : "text-muted"
+                    }`}
+                  >
+                    {copy.statusSteps[step.key]}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
 
-        <div className="flex justify-between border-t border-border pt-2.5 font-bold">
-          <span className="text-foreground">Total (incl. GST)</span>
-          <span className="text-foreground tabular-nums">
-            {formatINR(order.totalMinorUnits)}
-          </span>
+        {/* Order meta & bill summary */}
+        <div className="space-y-2.5 rounded-2xl border border-border bg-background p-4 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted">{copy.orderNo}</span>
+            <button
+              type="button"
+              onClick={() => void copyOrderNo()}
+              className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-foreground hover:text-primary"
+            >
+              {order.orderNumber}
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-success" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-muted" />
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted">{copy.payment}</span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                order.paymentStatus === "paid"
+                  ? "bg-success/10 text-success"
+                  : "bg-amber-50 text-amber-800"
+              }`}
+            >
+              {order.paymentStatus === "paid" ? copy.paid : copy.payAtVenue}
+            </span>
+          </div>
+
+          {order.items && order.items.length > 0 && (
+            <ul className="space-y-1 border-t border-border pt-2.5 text-xs">
+              {order.items.map((it, idx) => (
+                <li key={`${it.itemName}-${idx}`} className="flex justify-between gap-2">
+                  <span className="truncate text-foreground">
+                    {it.quantity}× {it.itemName}
+                  </span>
+                  <span className="shrink-0 font-semibold text-foreground tabular-nums">
+                    {formatINR(it.lineTotalMinorUnits)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {order.subtotalMinorUnits != null && order.taxMinorUnits != null && (
+            <div className="space-y-1 border-t border-border pt-2 text-xs text-muted">
+              <div className="flex justify-between tabular-nums">
+                <span>{copy.itemTotal}</span>
+                <span>{formatINR(order.subtotalMinorUnits)}</span>
+              </div>
+              <div className="flex justify-between tabular-nums">
+                <span>{copy.gst}</span>
+                <span>{formatINR(order.taxMinorUnits)}</span>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-between border-t border-border pt-2.5 font-bold">
+            <span className="text-foreground">{copy.totalInclGst}</span>
+            <span className="text-foreground tabular-nums">
+              {formatINR(order.totalMinorUnits)}
+            </span>
+          </div>
+        </div>
+
+        {lastError && (
+          <p className="text-center text-xs font-medium text-muted">{lastError}</p>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => void fetchLatest()}
+            disabled={refreshing}
+            className="btn-secondary !h-10 !text-xs"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            {copy.refreshStatus}
+          </button>
+          <button
+            type="button"
+            onClick={onOrderMore}
+            className="btn-primary !h-10 !text-xs"
+          >
+            {copy.orderMore}
+          </button>
         </div>
       </div>
 
-      {lastError && (
-        <p className="text-center text-xs font-medium text-muted">{lastError}</p>
+      {/* Post-order 1-5 star rating card */}
+      {!isCancelled && (
+        <div className="surface-panel rounded-3xl p-5 text-center space-y-3">
+          {ratingDone ? (
+            <div className="flex flex-col items-center gap-1.5 py-2">
+              <div className="flex gap-1 text-amber-400">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star
+                    key={n}
+                    className={`h-5 w-5 ${n <= rating ? "fill-amber-400" : "text-border"}`}
+                  />
+                ))}
+              </div>
+              <p className="text-sm font-bold text-success">{copy.ratingThanks}</p>
+            </div>
+          ) : (
+            <>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">{copy.rateTitle}</h3>
+                <p className="mt-0.5 text-[11px] text-muted">{copy.rateSubtitle}</p>
+              </div>
+              <div className="flex justify-center gap-2">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    aria-label={`${star} star rating`}
+                    onClick={() => setRating(star)}
+                    className="rounded-xl p-1.5 transition-transform hover:scale-110"
+                  >
+                    <Star
+                      className={`h-7 w-7 ${
+                        star <= rating
+                          ? "fill-amber-400 text-amber-400"
+                          : "text-border-strong hover:text-amber-300"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              {rating > 0 && (
+                <div className="space-y-2.5 pt-1">
+                  <input
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder={copy.rateCommentPlaceholder}
+                    maxLength={400}
+                    className="input-field !text-xs"
+                  />
+                  {ratingError && (
+                    <p className="text-xs font-semibold text-danger">{ratingError}</p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={submittingRating}
+                    onClick={() => void submitFeedback()}
+                    className="btn-primary !h-10 w-full !text-xs"
+                  >
+                    {submittingRating ? copy.sending : copy.submitRating}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       )}
-
-      <div className="grid grid-cols-2 gap-2.5">
-        <button
-          type="button"
-          onClick={() => void fetchLatest()}
-          disabled={refreshing}
-          className="btn-secondary !h-10 !text-xs"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          Refresh status
-        </button>
-        <button
-          type="button"
-          onClick={onOrderMore}
-          className="btn-primary !h-10 !text-xs"
-        >
-          Order more items
-        </button>
-      </div>
     </div>
   );
 }

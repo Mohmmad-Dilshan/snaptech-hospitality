@@ -1,14 +1,23 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { HeartHandshake, Phone, Repeat, Search, UserRound } from "lucide-react";
+import { HeartHandshake, Phone, Repeat, Search, Star, UserRound } from "lucide-react";
 import { formatINR } from "@/lib/money";
 import type { GuestSummary } from "@/modules/crm/parse-guests";
 
+export interface FeedbackEntryRow {
+  id: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
 export function CrmGuestsView({
   guests,
+  feedbackList = [],
 }: Readonly<{
   guests: GuestSummary[];
+  feedbackList?: FeedbackEntryRow[];
 }>) {
   const [query, setQuery] = useState("");
   const [repeatOnly, setRepeatOnly] = useState(false);
@@ -16,8 +25,14 @@ export function CrmGuestsView({
   const stats = useMemo(() => {
     const repeat = guests.filter((g) => g.visitCount > 1).length;
     const totalSpend = guests.reduce((sum, g) => sum + g.totalSpendMinorUnits, 0);
-    return { total: guests.length, repeat, totalSpend };
-  }, [guests]);
+    const avgRating =
+      feedbackList.length > 0
+        ? (
+            feedbackList.reduce((sum, f) => sum + f.rating, 0) / feedbackList.length
+          ).toFixed(1)
+        : null;
+    return { total: guests.length, repeat, totalSpend, avgRating };
+  }, [guests, feedbackList]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -36,7 +51,7 @@ export function CrmGuestsView({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <div className="surface-card rounded-2xl p-3.5 sm:p-4">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted sm:text-[11px]">
             Guests
@@ -61,8 +76,58 @@ export function CrmGuestsView({
             {formatINR(stats.totalSpend).replace(".00", "")}
           </p>
         </div>
+        <div className="surface-card rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 sm:text-[11px]">
+            Avg Rating
+          </p>
+          <p className="mt-1 flex items-center gap-1 text-xl font-extrabold text-foreground tabular-nums sm:text-2xl">
+            <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+            {stats.avgRating ?? "—"}
+          </p>
+        </div>
       </div>
 
+      {/* Real Guest Feedback Section */}
+      {feedbackList.length > 0 && (
+        <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-foreground">
+              Recent Guest Ratings ({feedbackList.length})
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+              <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+              {stats.avgRating} / 5
+            </span>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {feedbackList.slice(0, 12).map((fb) => (
+              <div
+                key={fb.id}
+                className="space-y-1.5 rounded-xl border border-border bg-background/60 p-3.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex gap-0.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Star
+                        key={star}
+                        className={`h-3.5 w-3.5 ${
+                          star <= fb.rating ? "fill-amber-400 text-amber-400" : "text-border"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-[10px] text-muted">{fb.createdAt.slice(0, 10)}</span>
+                </div>
+                <p className="text-xs text-foreground">
+                  {fb.comment || "Rated via QR order tracker"}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Guest Directory */}
       <div className="surface-panel space-y-4 rounded-2xl p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1.5">
