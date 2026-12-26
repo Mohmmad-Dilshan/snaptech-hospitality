@@ -7,7 +7,7 @@ export default function BillingPage() {
     <DashboardShell
       sectionLabel="Management"
       title="Billing & GST"
-      subtitle="Integer-paise GST calculator, split checks, and payment tracking."
+      subtitle="Calculate GST bills, split checks by guests, and share WhatsApp summaries."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/billing"
     >
@@ -18,13 +18,13 @@ export default function BillingPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-foreground">Invoice History</h2>
             <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-[11px] font-semibold text-muted">
-              Awaiting payment gateway setup
+              Online gateway optional
             </span>
           </div>
           <p className="mt-2 text-sm text-muted">
-            No invoices issued yet. Online gateway payments (Razorpay / Cashfree) are verified
-            strictly through signed server-side webhooks and idempotency keys in sandbox before
-            going live.
+            No online invoices issued yet. Connect Razorpay or Cashfree whenever you want to accept
+            online UPI &amp; card payments directly. Until then, you can record Cash, UPI, or Card
+            payments right inside Live Orders.
           </p>
         </div>
       </div>

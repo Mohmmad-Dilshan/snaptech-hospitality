@@ -6,7 +6,6 @@ import {
   Circle,
   ClipboardList,
   Grid2x2,
-  LogOut,
   Plus,
   QrCode,
   UtensilsCrossed,
@@ -15,7 +14,6 @@ import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
-import { logoutAction } from "@/modules/auth/actions";
 
 async function DashboardLiveContent() {
   const ctx = await getAuthenticatedContext();
@@ -109,7 +107,7 @@ async function DashboardLiveContent() {
   const stats = [
     { label: "Menu Items", value: menuCount, href: "/dashboard/menu", icon: UtensilsCrossed, tone: "bg-primary-soft text-primary" },
     { label: "Dining Tables", value: tableCount, href: "/dashboard/tables", icon: Grid2x2, tone: "bg-amber-50 text-amber-800" },
-    { label: "Saved QR Codes", value: qrCount, href: "/dashboard/qr", icon: QrCode, tone: "bg-slate-100 text-slate-700" },
+    { label: "Saved QRs", value: qrCount, href: "/dashboard/qr", icon: QrCode, tone: "bg-slate-100 text-slate-700" },
     { label: "Total Orders", value: orderCount, href: "/dashboard/orders", icon: ClipboardList, tone: "bg-emerald-50 text-emerald-700" },
   ];
 
@@ -121,9 +119,9 @@ async function DashboardLiveContent() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Workspace banner */}
-      <section className="surface-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5 sm:p-6">
+      <section className="surface-panel flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-semibold capitalize text-primary">
@@ -136,48 +134,55 @@ async function DashboardLiveContent() {
               </span>
             )}
           </div>
-          <h2 className="mt-2 truncate text-xl font-bold tracking-tight text-foreground">
+          <h2 className="mt-2 truncate text-lg font-bold tracking-tight text-foreground sm:text-xl">
             {ctx.organizationName ?? "Finish setting up your workspace"}
           </h2>
-          <p className="mt-0.5 text-xs text-muted">{ctx.email}</p>
+          <p className="mt-0.5 truncate text-xs text-muted">{ctx.email}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!ctx.organizationId && (
-            <Link href="/onboarding" className="btn-primary !py-2 !text-xs">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
+          {ctx.organizationId ? (
+            <>
+              <Link href="/dashboard/menu" className="btn-primary !h-9 !px-3.5 !text-xs">
+                <Plus className="h-3.5 w-3.5" />
+                Add Dish
+              </Link>
+              <Link href="/dashboard/qr" className="btn-secondary !h-9 !px-3.5 !text-xs">
+                <QrCode className="h-3.5 w-3.5" />
+                QR Codes
+              </Link>
+            </>
+          ) : (
+            <Link href="/onboarding" className="btn-primary col-span-2 !h-9 !px-4 !text-xs">
               Complete setup
             </Link>
           )}
-          <form action={logoutAction}>
-            <button type="submit" className="btn-secondary !py-2 !text-xs">
-              <LogOut className="h-3.5 w-3.5" />
-              Sign out
-            </button>
-          </form>
         </div>
       </section>
 
-      {/* KPI Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Compact 2x2 KPI Grid on mobile, 4-col on desktop */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
             <Link
               key={stat.label}
               href={stat.href}
-              className="surface-card group flex flex-col justify-between rounded-2xl p-5"
+              className="surface-card group flex min-w-0 flex-col justify-between rounded-2xl p-4 sm:p-5"
             >
-              <div className="flex items-center justify-between">
-                <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${stat.tone}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9 ${stat.tone}`}>
                   <Icon className="h-4 w-4" />
                 </span>
-                <ArrowRight className="h-4 w-4 text-muted/40 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted/40 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
               </div>
-              <div className="mt-4">
-                <p className="text-3xl font-extrabold tracking-tight text-foreground tabular-nums">
+              <div className="mt-3 sm:mt-4">
+                <p className="text-2xl font-extrabold tracking-tight text-foreground tabular-nums sm:text-3xl">
                   {stat.value}
                 </p>
-                <p className="mt-0.5 text-xs font-medium text-muted">{stat.label}</p>
+                <p className="mt-0.5 truncate text-[11px] font-medium text-muted sm:text-xs">
+                  {stat.label}
+                </p>
               </div>
             </Link>
           );
@@ -185,7 +190,7 @@ async function DashboardLiveContent() {
       </div>
 
       {/* Quick actions + Checklist */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-12">
         <section className="surface-panel rounded-2xl p-6 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
