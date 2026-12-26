@@ -108,7 +108,7 @@ export default function HomePage() {
         </section>
 
         {/* Three tailored experiences */}
-        <section id="platform" className="border-y border-border bg-surface py-18">
+        <section id="platform" className="scroll-mt-20 border-y border-border bg-surface py-18">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
@@ -158,7 +158,7 @@ export default function HomePage() {
         </section>
 
         {/* Format Selector */}
-        <section id="how-it-works" className="mx-auto max-w-6xl px-4 py-18 sm:px-6">
+        <section id="how-it-works" className="scroll-mt-20 mx-auto max-w-6xl px-4 py-18 sm:px-6">
           <div className="mb-10 text-center">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
               Built for Hospitality
@@ -171,7 +171,7 @@ export default function HomePage() {
         </section>
 
         {/* Security */}
-        <section id="security" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <section id="security" className="scroll-mt-20 mx-auto max-w-6xl px-4 py-16 sm:px-6">
           <div className="mb-10 text-center">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
               Security First
@@ -200,7 +200,7 @@ export default function HomePage() {
         </section>
 
         {/* Pricing */}
-        <section id="pricing" className="border-t border-border bg-surface py-18">
+        <section id="pricing" className="scroll-mt-20 border-t border-border bg-surface py-18">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-12 text-center">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
