@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Check, ShieldCheck } from "lucide-react";
-import { APP_CONFIG } from "@/config/app";
-import { BrandMark } from "@/components/shared/brand-mark";
+import { BrandLogo } from "@/components/shared/brand-mark";
 
 interface AuthShellProps {
   heading: string;
@@ -22,12 +21,9 @@ export function AuthShell({ heading, subheading, footer, children }: AuthShellPr
     <div className="min-h-screen grid lg:grid-cols-12 bg-background">
       {/* Left Brand Panel */}
       <div className="relative hidden flex-col justify-between bg-admin-bg p-10 text-white lg:col-span-5 lg:flex xl:p-12">
-        <Link href="/" className="flex items-center gap-2.5">
-          <BrandMark variant="light" size="md" />
-          <div className="leading-tight">
-            <div className="text-sm font-bold tracking-tight">{APP_CONFIG.brand}</div>
-            <div className="text-[11px] text-white/55">Hospitality OS</div>
-          </div>
+        <Link href="/" className="flex flex-col items-start gap-1.5 w-fit">
+          <BrandLogo variant="light" size="lg" />
+          <span className="pl-1 text-[11px] font-medium text-white/55">Hospitality OS</span>
         </Link>
 
         <div className="space-y-6">
@@ -59,9 +55,8 @@ export function AuthShell({ heading, subheading, footer, children }: AuthShellPr
       {/* Right Form Panel */}
       <div className="flex flex-col lg:col-span-7">
         <div className="flex h-16 items-center justify-between px-6 lg:justify-end">
-          <Link href="/" className="flex items-center gap-2 lg:hidden">
-            <BrandMark size="sm" />
-            <span className="text-sm font-bold text-foreground">{APP_CONFIG.brand}</span>
+          <Link href="/" className="flex items-center lg:hidden" aria-label="Snaptech Home">
+            <BrandLogo size="sm" />
           </Link>
           <Link
             href="/"

@@ -8,8 +8,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { APP_CONFIG } from "@/config/app";
-import { BrandMark } from "@/components/shared/brand-mark";
+import { BrandLogo } from "@/components/shared/brand-mark";
 import { NavIcon } from "@/components/shared/nav-icon";
 import type { SidebarNavItem } from "@/components/dashboard/dashboard-shell";
 import { logoutAction } from "@/modules/auth/actions";
@@ -83,18 +82,20 @@ export function SidebarContent({
         <Link
           href={isAdmin ? "/admin" : "/dashboard"}
           onClick={onClose}
-          className="flex min-w-0 items-center gap-2.5"
+          className="flex min-w-0 flex-col items-start gap-1"
+          aria-label={isAdmin ? "Snaptech Master Admin" : "Snaptech Business OS"}
         >
-          <BrandMark variant={isAdmin ? "admin" : "default"} size={isMobile ? "sm" : "md"} />
-          <div className="min-w-0 leading-tight">
-            <div className={`truncate text-[14px] font-bold tracking-tight ${isAdmin ? "text-white" : "text-foreground"}`}>
-              {APP_CONFIG.brand}
-            </div>
-            <div className={`mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider ${isAdmin ? "text-amber-400" : "text-primary"}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${isAdmin ? "bg-amber-400" : "bg-primary"}`} />
-              {isAdmin ? "Master Admin" : "Business OS"}
-            </div>
-          </div>
+          <BrandLogo variant={isAdmin ? "admin" : "default"} size="sm" />
+          <span
+            className={`pl-1 inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider ${
+              isAdmin ? "text-amber-400" : "text-primary"
+            }`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${isAdmin ? "bg-amber-400" : "bg-primary"}`}
+            />
+            {isAdmin ? "Master Admin" : "Business OS"}
+          </span>
         </Link>
 
         {onClose && (

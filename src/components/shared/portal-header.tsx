@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
-import { APP_CONFIG } from "@/config/app";
-import { BrandMark } from "@/components/shared/brand-mark";
+import { BrandLogo } from "@/components/shared/brand-mark";
 
 interface PortalHeaderProps {
   readonly title?: string;
@@ -57,10 +56,10 @@ export function PortalHeader({ title, subtitle }: PortalHeaderProps) {
                 <Link
                   href="/"
                   onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2.5 font-bold tracking-tight text-foreground"
+                  className="flex items-center"
+                  aria-label="Snaptech Home"
                 >
-                  <BrandMark size="sm" />
-                  <span className="text-[15px]">{APP_CONFIG.brand}</span>
+                  <BrandLogo size="sm" />
                 </Link>
                 <button
                   type="button"
@@ -151,10 +150,10 @@ export function PortalHeader({ title, subtitle }: PortalHeaderProps) {
         {/* Brand (Left) */}
         <Link
           href="/"
-          className="inline-flex w-fit items-center gap-2.5 font-bold tracking-tight text-foreground"
+          className="inline-flex w-fit items-center"
+          aria-label="Snaptech Home"
         >
-          <BrandMark size="sm" />
-          <span className="whitespace-nowrap text-[15px]">{APP_CONFIG.brand}</span>
+          <BrandLogo size="sm" />
         </Link>
 
         {/* Centered Desktop Navigation */}
