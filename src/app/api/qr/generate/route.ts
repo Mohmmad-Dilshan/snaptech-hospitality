@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getPublicEnv } from "@/config/env";
+import { createSupabaseServerClient } from "@/lib/database/supabase/server";
+import { getAuthenticatedContext } from "@/modules/auth/session";
 import {
   generateSecureQrArtifact,
   QR_RESOURCE_TYPES,
@@ -35,6 +37,19 @@ export async function POST(request: Request) {
     );
   }
 
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId || !ctx.outletId) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Please sign in and complete workspace onboarding to generate QR codes.",
+        },
+      },
+      { status: 401 },
+    );
+  }
+
   const env = getPublicEnv();
   const artifact = await generateSecureQrArtifact({
     baseUrl: env.NEXT_PUBLIC_APP_URL,
@@ -42,8 +57,26 @@ export async function POST(request: Request) {
     label: parsed.data.label,
   });
 
+  const supabase = await createSupabaseServerClient();
+  const { error: insertError } = await supabase.from("qr_codes").insert({
+    organization_id: ctx.organizationId,
+    outlet_id: ctx.outletId,
+    resource_type: parsed.data.resourceType,
+    label: parsed.data.label,
+    token_hash: artifact.tokenHash,
+    status: "active",
+    created_by: ctx.userId,
+  });
+
+  if (insertError) {
+    return NextResponse.json(
+      { error: { code: "DB_ERROR", message: insertError.message } },
+      { status: 500 },
+    );
+  }
+
   return NextResponse.json({
     qr: artifact,
-    persisted: false,
+    persisted: true,
   });
 }

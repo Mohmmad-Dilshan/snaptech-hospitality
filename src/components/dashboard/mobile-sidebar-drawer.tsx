@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { Menu, Sparkles, X } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
 import type { SidebarNavItem } from "@/components/dashboard/dashboard-shell";
 
@@ -26,9 +26,9 @@ export function MobileSidebarDrawer({
         aria-label="Open navigation menu"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-white/75 text-foreground hover:bg-white transition-colors"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-white/80 text-foreground hover:bg-white transition-colors"
       >
-        <Menu className="h-5 w-5" />
+        <Menu className="h-4 w-4" />
       </button>
 
       {open && (
@@ -36,67 +36,64 @@ export function MobileSidebarDrawer({
           <div
             aria-hidden="true"
             onClick={() => setOpen(false)}
-            className="fixed inset-0 bg-slate-900/30 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/25 backdrop-blur-xs"
           />
 
           <aside className="glass-panel relative z-10 flex h-full w-72 max-w-[82vw] flex-col rounded-r-2xl border-l-0">
-            <div className="flex h-16 items-center justify-between border-b border-border/60 px-5">
+            <div className="flex h-14 items-center justify-between border-b border-border/60 px-5">
               <Link
                 href="/"
                 onClick={() => setOpen(false)}
-                className="flex items-center gap-2.5 font-semibold text-foreground"
+                className="flex items-center gap-2 font-semibold text-foreground"
               >
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-indigo-600 text-sm font-bold text-white shadow-sm">
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-xs font-bold text-white">
                   S
                 </span>
-                <span className="text-sm tracking-tight">{APP_CONFIG.brand}</span>
+                <span className="text-[14px] tracking-tight">{APP_CONFIG.brand}</span>
               </Link>
               <button
                 type="button"
                 aria-label="Close navigation menu"
                 onClick={() => setOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-white/75 text-foreground"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-white/80 text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="px-4 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <div className="px-4 pt-4 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
               {sectionLabel}
             </div>
-            <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4">
+            <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
               {navItems.map((item) => {
                 const isActive = item.href === activeHref;
                 return (
                   <Link
-                    key={item.label}
+                    key={item.href + item.label}
                     href={item.href}
                     onClick={() => setOpen(false)}
-                    className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-all ${
+                    className={`block rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
                       isActive
-                        ? "bg-primary/12 text-primary shadow-sm ring-1 ring-primary/20"
-                        : "text-muted hover:bg-white/60 hover:text-foreground"
+                        ? "bg-primary text-white shadow-sm"
+                        : "text-foreground/80 hover:bg-black/[0.04]"
                     }`}
                   >
-                    <span>{item.label}</span>
-                    {item.badge && (
-                      <span className="rounded-md border border-border/70 bg-white/70 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-muted">
-                        {item.badge}
-                      </span>
-                    )}
+                    {item.label}
                   </Link>
                 );
               })}
             </nav>
 
-            <div className="border-t border-border/60 p-4 text-xs text-muted">
-              <Link
-                href="/onboarding"
-                onClick={() => setOpen(false)}
-                className="font-medium text-primary hover:underline"
-              >
-                Resume onboarding →
-              </Link>
+            <div className="border-t border-border/60 p-3">
+              <div className="rounded-2xl border border-primary/15 bg-primary/[0.06] p-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  30-Day Free Trial
+                </div>
+                <p className="mt-1 text-[11px] text-muted">
+                  All features unlocked for your first month.
+                </p>
+              </div>
             </div>
           </aside>
         </div>

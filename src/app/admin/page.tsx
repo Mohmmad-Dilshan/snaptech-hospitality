@@ -6,13 +6,12 @@ import { formatINR } from "@/lib/money";
 import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
 
 const ADMIN_NAV_ITEMS: readonly SidebarNavItem[] = [
-  { label: "Platform Overview", href: "/admin" },
-  { label: "Organizations", href: "/admin", badge: "P1" },
-  { label: "Subscription Plans", href: "/admin", badge: "P1" },
-  { label: "Invoices & Payments", href: "/admin", badge: "P4" },
-  { label: "Feature Flags", href: "/admin", badge: "P4" },
-  { label: "Audit Logs", href: "/admin", badge: "P1" },
-  { label: "Platform Settings", href: "/admin", badge: "P1" },
+  { label: "Overview", href: "/admin", group: "Platform" },
+  { label: "Organizations", href: "/admin", group: "Platform" },
+  { label: "Plans & Trials", href: "/admin", group: "Billing" },
+  { label: "Invoices", href: "/admin", group: "Billing" },
+  { label: "Audit Logs", href: "/admin", group: "Security" },
+  { label: "Settings", href: "/admin", group: "Security" },
 ];
 
 export default function AdminPage() {
