@@ -131,23 +131,47 @@ function buildCompareAtPaise(priceRupees: number, compareAtPriceRupees?: number)
   return rupeesToPaise(compareAtPriceRupees);
 }
 
-export async function createMenuItemAction(
-  _prev: ActionResult | null,
+type ParsedMenuItem = z.infer<typeof menuItemFieldsSchema>;
+
+function buildMenuWritePayload(data: ParsedMenuItem, categoryId: string) {
+  const compareAtMinorUnits = buildCompareAtPaise(
+    data.priceRupees,
+    data.compareAtPriceRupees,
+  );
+  const basePayload = {
+    category_id: categoryId,
+    name: data.name,
+    description: data.description || null,
+    image_url: data.imageUrl || null,
+    base_price_minor_units: rupeesToPaise(data.priceRupees),
+    tax_rate_basis_points: Math.round(data.gstPercent * 100),
+    dietary_type: data.dietaryType,
+    prep_time_minutes: data.prepTimeMinutes,
+    is_featured: data.isFeatured,
+  };
+  const extendedPayload = {
+    ...basePayload,
+    compare_at_price_minor_units: compareAtMinorUnits,
+    badge_label: data.badgeLabel || null,
+  };
+  const usesOfferColumns = compareAtMinorUnits != null || Boolean(data.badgeLabel);
+  return { basePayload, extendedPayload, usesOfferColumns };
+}
+
+async function prepareMenuItemWrite(
   formData: FormData,
-): Promise<ActionResult> {
+  missingAuthMessage: string,
+) {
   const ctx = await getAuthenticatedContext();
   if (!ctx?.organizationId || !ctx.outletId) {
-    return {
-      ok: false,
-      message: "Please sign in and complete onboarding before adding menu items.",
-    };
+    return { ok: false as const, error: missingAuthMessage };
   }
 
   const parsed = parseMenuFormData(formData);
   if (!parsed.success) {
     return {
-      ok: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid menu item details.",
+      ok: false as const,
+      error: parsed.error.issues[0]?.message ?? "Invalid menu item details.",
     };
   }
 
@@ -160,44 +184,53 @@ export async function createMenuItemAction(
     parsed.data.categoryName,
   );
   if (!catRes.categoryId) {
-    return { ok: false, message: catRes.error ?? "Failed to resolve category." };
+    return { ok: false as const, error: catRes.error ?? "Failed to resolve category." };
   }
 
-  const compareAtMinorUnits = buildCompareAtPaise(
-    parsed.data.priceRupees,
-    parsed.data.compareAtPriceRupees,
-  );
+  return {
+    ok: true as const,
+    organizationId: ctx.organizationId,
+    outletId: ctx.outletId,
+    supabase,
+    data: parsed.data,
+    ...buildMenuWritePayload(parsed.data, catRes.categoryId),
+  };
+}
 
-  const basePayload = {
-    organization_id: ctx.organizationId,
-    outlet_id: ctx.outletId,
-    category_id: catRes.categoryId,
-    name: parsed.data.name,
-    description: parsed.data.description || null,
-    image_url: parsed.data.imageUrl || null,
-    base_price_minor_units: rupeesToPaise(parsed.data.priceRupees),
-    tax_rate_basis_points: Math.round(parsed.data.gstPercent * 100),
-    dietary_type: parsed.data.dietaryType,
-    prep_time_minutes: parsed.data.prepTimeMinutes,
-    is_featured: parsed.data.isFeatured,
+const MISSING_MIGRATION_MESSAGE =
+  "Please run migration 0009_menu_offer_pricing.sql in Supabase SQL Editor to enable MRP cut price and highlight badges.";
+
+export async function createMenuItemAction(
+  _prev: ActionResult | null,
+  formData: FormData,
+): Promise<ActionResult> {
+  const prepared = await prepareMenuItemWrite(
+    formData,
+    "Please sign in and complete onboarding before adding menu items.",
+  );
+  if (!prepared.ok) {
+    return { ok: false, message: prepared.error };
+  }
+
+  const { organizationId, outletId, supabase, data, basePayload, extendedPayload, usesOfferColumns } =
+    prepared;
+  const scope = {
+    organization_id: organizationId,
+    outlet_id: outletId,
     is_available: true,
   };
 
-  let { error: itemErr } = await supabase.from("menu_items").insert({
-    ...basePayload,
-    compare_at_price_minor_units: compareAtMinorUnits,
-    badge_label: parsed.data.badgeLabel || null,
-  });
+  let { error: itemErr } = await supabase
+    .from("menu_items")
+    .insert({ ...scope, ...extendedPayload });
 
   if (itemErr && isMissingOfferColumnError(itemErr.message)) {
-    if (compareAtMinorUnits != null || parsed.data.badgeLabel) {
-      return {
-        ok: false,
-        message:
-          "Please run migration 0009_menu_offer_pricing.sql in Supabase SQL Editor to enable MRP cut price and highlight badges.",
-      };
+    if (usesOfferColumns) {
+      return { ok: false, message: MISSING_MIGRATION_MESSAGE };
     }
-    const retry = await supabase.from("menu_items").insert(basePayload);
+    const retry = await supabase
+      .from("menu_items")
+      .insert({ ...scope, ...basePayload });
     itemErr = retry.error;
   }
 
@@ -207,78 +240,34 @@ export async function createMenuItemAction(
 
   revalidatePath("/dashboard/menu");
   revalidatePath("/dashboard");
-  return { ok: true, message: `"${parsed.data.name}" added to your live menu.` };
+  return { ok: true, message: `"${data.name}" added to your live menu.` };
 }
 
 export async function updateMenuItemAction(
   itemId: string,
   formData: FormData,
 ): Promise<ActionResult> {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx?.organizationId || !ctx.outletId) {
-    return { ok: false, message: "Unauthorized." };
+  const prepared = await prepareMenuItemWrite(formData, "Unauthorized.");
+  if (!prepared.ok) {
+    return { ok: false, message: prepared.error };
   }
 
-  const parsed = parseMenuFormData(formData);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      message: parsed.error.issues[0]?.message ?? "Invalid menu item details.",
-    };
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const catRes = await resolveCategoryId(
-    supabase,
-    ctx.organizationId,
-    ctx.outletId,
-    ctx.userId,
-    parsed.data.categoryName,
-  );
-  if (!catRes.categoryId) {
-    return { ok: false, message: catRes.error ?? "Failed to resolve category." };
-  }
-
-  const compareAtMinorUnits = buildCompareAtPaise(
-    parsed.data.priceRupees,
-    parsed.data.compareAtPriceRupees,
-  );
-
-  const basePayload = {
-    category_id: catRes.categoryId,
-    name: parsed.data.name,
-    description: parsed.data.description || null,
-    image_url: parsed.data.imageUrl || null,
-    base_price_minor_units: rupeesToPaise(parsed.data.priceRupees),
-    tax_rate_basis_points: Math.round(parsed.data.gstPercent * 100),
-    dietary_type: parsed.data.dietaryType,
-    prep_time_minutes: parsed.data.prepTimeMinutes,
-    is_featured: parsed.data.isFeatured,
-  };
-
+  const { organizationId, supabase, data, basePayload, extendedPayload, usesOfferColumns } = prepared;
   let { error } = await supabase
     .from("menu_items")
-    .update({
-      ...basePayload,
-      compare_at_price_minor_units: compareAtMinorUnits,
-      badge_label: parsed.data.badgeLabel || null,
-    })
+    .update(extendedPayload)
     .eq("id", itemId)
-    .eq("organization_id", ctx.organizationId);
+    .eq("organization_id", organizationId);
 
   if (error && isMissingOfferColumnError(error.message)) {
-    if (compareAtMinorUnits != null || parsed.data.badgeLabel) {
-      return {
-        ok: false,
-        message:
-          "Please run migration 0009_menu_offer_pricing.sql in Supabase SQL Editor to enable MRP cut price and highlight badges.",
-      };
+    if (usesOfferColumns) {
+      return { ok: false, message: MISSING_MIGRATION_MESSAGE };
     }
     const retry = await supabase
       .from("menu_items")
       .update(basePayload)
       .eq("id", itemId)
-      .eq("organization_id", ctx.organizationId);
+      .eq("organization_id", organizationId);
     error = retry.error;
   }
 
@@ -288,7 +277,7 @@ export async function updateMenuItemAction(
 
   revalidatePath("/dashboard/menu");
   revalidatePath("/dashboard");
-  return { ok: true, message: `"${parsed.data.name}" updated.` };
+  return { ok: true, message: `"${data.name}" updated.` };
 }
 
 export async function toggleMenuItemAvailabilityAction(
