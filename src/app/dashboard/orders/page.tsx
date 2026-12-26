@@ -29,22 +29,34 @@ async function OrdersLiveContent() {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, order_number, order_source, status, payment_status, total_minor_units, customer_notes, created_at",
+      "id, order_number, order_source, status, payment_status, total_minor_units, customer_notes, created_at, order_items(item_name, quantity, unit_price_minor_units)",
     )
     .eq("organization_id", ctx.organizationId)
     .order("created_at", { ascending: false })
     .limit(50);
 
-  const orders: LiveOrderRow[] = (data ?? []).map((row) => ({
-    id: row.id,
-    orderNumber: row.order_number,
-    orderSource: row.order_source,
-    status: row.status as OrderStatus,
-    paymentStatus: row.payment_status,
-    totalMinorUnits: Number(row.total_minor_units),
-    customerNotes: row.customer_notes,
-    createdAt: row.created_at,
-  }));
+  const orders: LiveOrderRow[] = (data ?? []).map((row) => {
+    const rawItems = (row.order_items ?? []) as Array<{
+      item_name: string;
+      quantity: number;
+      unit_price_minor_units?: number | string | null;
+    }>;
+    return {
+      id: row.id,
+      orderNumber: row.order_number,
+      orderSource: row.order_source,
+      status: row.status as OrderStatus,
+      paymentStatus: row.payment_status,
+      totalMinorUnits: Number(row.total_minor_units),
+      customerNotes: row.customer_notes,
+      createdAt: row.created_at,
+      items: rawItems.map((it) => ({
+        itemName: it.item_name,
+        quantity: Number(it.quantity),
+        unitPriceMinorUnits: Number(it.unit_price_minor_units ?? 0),
+      })),
+    };
+  });
 
   return <LiveOrdersBoard orders={orders} />;
 }
@@ -53,8 +65,8 @@ export default function OrdersPage() {
   return (
     <DashboardShell
       sectionLabel="Operations"
-      title="Orders"
-      subtitle="Incoming QR and counter orders with Cash/UPI payment tracking."
+      title="Live Orders"
+      subtitle="See ordered dishes, update status, and record Cash / UPI / Card payments."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/orders"
     >
