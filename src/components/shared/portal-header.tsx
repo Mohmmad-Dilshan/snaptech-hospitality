@@ -39,7 +39,12 @@ export function PortalHeader({ title, subtitle }: PortalHeaderProps) {
   const mobileDrawer =
     mobileOpen && typeof document !== "undefined"
       ? createPortal(
-          <div className="fixed inset-0 z-50 flex justify-end md:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <dialog
+            open
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none justify-end border-0 bg-transparent p-0 md:hidden"
+          >
             <button
               type="button"
               aria-label="Close navigation backdrop"
@@ -135,7 +140,7 @@ export function PortalHeader({ title, subtitle }: PortalHeaderProps) {
                 </Link>
               </div>
             </aside>
-          </div>,
+          </dialog>,
           document.body,
         )
       : null;
