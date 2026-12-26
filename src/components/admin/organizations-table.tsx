@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Building2, Check, Copy, CreditCard, Search } from "lucide-react";
+import { Building2, Check, Copy, CreditCard, Download, RotateCcw, Search } from "lucide-react";
+import { downloadCsv } from "@/lib/export/csv";
 import { setOrganizationStatusAction } from "@/modules/admin/actions";
 import {
   setOrganizationOnlinePaymentsAction,
@@ -28,6 +29,15 @@ export interface AdminOrgRow {
 
 const STATUS_TABS = ["all", "active", "onboarding", "suspended"] as const;
 const PLAN_FILTERS = ["all", ...VALID_PLAN_CODES] as const;
+const SORT_OPTIONS = [
+  { value: "newest", label: "Newest first" },
+  { value: "orders", label: "Most orders" },
+  { value: "dishes", label: "Most dishes" },
+  { value: "qrs", label: "Most QRs" },
+  { value: "name", label: "Name A–Z" },
+] as const;
+
+type SortKey = (typeof SORT_OPTIONS)[number]["value"];
 
 function getStatusBadgeClass(status: string): string {
   if (status === "suspended") return "border-danger/25 bg-danger/10 text-danger";
@@ -39,14 +49,30 @@ function formatPlan(code: string): string {
   return code.replaceAll("_", " ");
 }
 
+function getOrgInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
+
+function compareOrgs(a: AdminOrgRow, b: AdminOrgRow, sortBy: SortKey): number {
+  if (sortBy === "orders") return (b.orderCount ?? 0) - (a.orderCount ?? 0);
+  if (sortBy === "dishes") return (b.menuCount ?? 0) - (a.menuCount ?? 0);
+  if (sortBy === "qrs") return (b.qrCount ?? 0) - (a.qrCount ?? 0);
+  if (sortBy === "name") return a.name.localeCompare(b.name);
+  return b.createdAt.localeCompare(a.createdAt);
+}
+
 export function OrganizationsTable({
-  rows,
+  rows: initialRows,
   controlsReady = true,
 }: Readonly<{ rows: AdminOrgRow[]; controlsReady?: boolean }>) {
+  const [rows, setRows] = useState<AdminOrgRow[]>(initialRows);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_TABS)[number]>("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [planFilter, setPlanFilter] = useState<(typeof PLAN_FILTERS)[number]>("all");
+  const [sortBy, setSortBy] = useState<SortKey>("newest");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [updating, startTransition] = useTransition();
@@ -60,21 +86,36 @@ export function OrganizationsTable({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((r) => {
-      if (statusFilter !== "all" && r.status !== statusFilter) return false;
-      if (typeFilter !== "all" && r.businessType !== typeFilter) return false;
-      if (planFilter !== "all" && r.planCode !== planFilter) return false;
-      if (
-        q &&
-        !r.name.toLowerCase().includes(q) &&
-        !r.businessType.toLowerCase().includes(q) &&
-        !r.slug.toLowerCase().includes(q)
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [rows, query, statusFilter, typeFilter, planFilter]);
+    return rows
+      .filter((r) => {
+        if (statusFilter !== "all" && r.status !== statusFilter) return false;
+        if (typeFilter !== "all" && r.businessType !== typeFilter) return false;
+        if (planFilter !== "all" && r.planCode !== planFilter) return false;
+        if (
+          q &&
+          !r.name.toLowerCase().includes(q) &&
+          !r.businessType.toLowerCase().includes(q) &&
+          !r.slug.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => compareOrgs(a, b, sortBy));
+  }, [rows, query, statusFilter, typeFilter, planFilter, sortBy]);
+
+  const hasFilters =
+    Boolean(query.trim()) ||
+    statusFilter !== "all" ||
+    typeFilter !== "all" ||
+    planFilter !== "all";
+
+  const resetFilters = () => {
+    setQuery("");
+    setStatusFilter("all");
+    setTypeFilter("all");
+    setPlanFilter("all");
+  };
 
   const copyId = async (id: string) => {
     try {
@@ -86,8 +127,66 @@ export function OrganizationsTable({
     }
   };
 
+  const handleExport = () => {
+    downloadCsv(
+      "snaptech-organizations.csv",
+      ["Name", "Slug", "Type", "Status", "Plan", "Online Pay", "Dishes", "QRs", "Orders", "Created"],
+      filtered.map((o) => [
+        o.name,
+        o.slug,
+        o.businessType,
+        o.status,
+        o.planCode,
+        o.onlinePaymentsEnabled ? "ON" : "OFF",
+        o.menuCount ?? 0,
+        o.qrCount ?? 0,
+        o.orderCount ?? 0,
+        o.createdAt.slice(0, 10),
+      ]),
+    );
+  };
+
+  const updateRowLocally = (id: string, patch: Partial<AdminOrgRow>) => {
+    setRows((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+  };
+
   return (
     <div className="surface-panel space-y-4 rounded-2xl p-4 sm:p-6">
+      {/* Header row */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-foreground">
+            Businesses ({filtered.length})
+          </h2>
+          <p className="text-xs text-muted">
+            Instant plan upgrades, online payment toggles, usage tracking, and workspace control.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={sortBy}
+            aria-label="Sort businesses"
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+            className="rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-foreground outline-none focus:border-primary"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={handleExport}
+            className="btn-secondary !h-9 !px-3.5 !text-xs disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export CSV</span>
+          </button>
+        </div>
+      </div>
+
       {/* Status tabs & search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -106,7 +205,7 @@ export function OrganizationsTable({
                     : "bg-background text-muted hover:text-foreground"
                 }`}
               >
-                {tab} <span className="ml-1 tabular-nums opacity-75">{count}</span>
+                {tab} <span className="ml-1 tabular-nums opacity-80">{count}</span>
               </button>
             );
           })}
@@ -124,43 +223,56 @@ export function OrganizationsTable({
       </div>
 
       {/* Plan & business type filter pills */}
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-[11px] font-semibold text-muted">Plan:</span>
-          {PLAN_FILTERS.map((plan) => (
-            <button
-              key={plan}
-              type="button"
-              onClick={() => setPlanFilter(plan)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                planFilter === plan
-                  ? "border-primary bg-primary-soft text-primary"
-                  : "border-border bg-surface text-muted hover:text-foreground"
-              }`}
-            >
-              {formatPlan(plan)}
-            </button>
-          ))}
-        </div>
-
-        {businessTypes.length > 2 && (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-semibold text-muted">Type:</span>
-            {businessTypes.map((type) => (
+            <span className="mr-1 text-[11px] font-semibold text-muted">Plan:</span>
+            {PLAN_FILTERS.map((plan) => (
               <button
-                key={type}
+                key={plan}
                 type="button"
-                onClick={() => setTypeFilter(type)}
+                onClick={() => setPlanFilter(plan)}
                 className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                  typeFilter === type
-                    ? "border-primary/40 bg-primary-soft text-primary"
+                  planFilter === plan
+                    ? "border-primary bg-primary-soft text-primary"
                     : "border-border bg-surface text-muted hover:text-foreground"
                 }`}
               >
-                {formatPlan(type)}
+                {formatPlan(plan)}
               </button>
             ))}
           </div>
+
+          {businessTypes.length > 2 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-semibold text-muted">Type:</span>
+              {businessTypes.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setTypeFilter(type)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
+                    typeFilter === type
+                      ? "border-primary/40 bg-primary-soft text-primary"
+                      : "border-border bg-surface text-muted hover:text-foreground"
+                  }`}
+                >
+                  {formatPlan(type)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>Reset</span>
+          </button>
         )}
       </div>
 
@@ -196,15 +308,20 @@ export function OrganizationsTable({
             return (
               <div
                 key={org.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-background/50 p-4 transition-colors hover:border-border-strong hover:bg-surface"
+                className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-background/40 p-4 transition-colors hover:border-border-strong hover:bg-surface"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="truncate text-sm font-bold text-foreground">{org.name}</h3>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                      <span className="capitalize">{formatPlan(org.businessType)}</span>
-                      <span>·</span>
-                      <span className="font-mono">{org.slug}</span>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-primary-soft text-xs font-extrabold text-primary">
+                      {getOrgInitials(org.name)}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-bold text-foreground">{org.name}</h3>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                        <span className="capitalize">{formatPlan(org.businessType)}</span>
+                        <span>·</span>
+                        <span className="font-mono">{org.slug}</span>
+                      </div>
                     </div>
                   </div>
                   <span
@@ -249,6 +366,7 @@ export function OrganizationsTable({
                           const nextPlan = e.target.value as ValidPlanCode;
                           startTransition(async () => {
                             const res = await setOrganizationPlanAction(org.id, nextPlan);
+                            if (res.ok) updateRowLocally(org.id, { planCode: nextPlan });
                             setFeedback({ ok: res.ok, text: res.message });
                           });
                         }}
@@ -265,15 +383,16 @@ export function OrganizationsTable({
                     <button
                       type="button"
                       disabled={updating}
-                      onClick={() =>
+                      onClick={() => {
+                        const nextVal = !org.onlinePaymentsEnabled;
                         startTransition(async () => {
-                          const res = await setOrganizationOnlinePaymentsAction(
-                            org.id,
-                            !org.onlinePaymentsEnabled,
-                          );
+                          const res = await setOrganizationOnlinePaymentsAction(org.id, nextVal);
+                          if (res.ok) {
+                            updateRowLocally(org.id, { onlinePaymentsEnabled: nextVal });
+                          }
                           setFeedback({ ok: res.ok, text: res.message });
-                        })
-                      }
+                        });
+                      }}
                       className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors disabled:opacity-50 ${
                         org.onlinePaymentsEnabled
                           ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
@@ -281,7 +400,7 @@ export function OrganizationsTable({
                       }`}
                     >
                       <CreditCard className="h-3 w-3" />
-                      Online Pay: {org.onlinePaymentsEnabled ? "ON" : "OFF"}
+                      <span>Online Pay: {org.onlinePaymentsEnabled ? "ON" : "OFF"}</span>
                     </button>
                   </div>
                 )}
@@ -299,22 +418,21 @@ export function OrganizationsTable({
                       ) : (
                         <Copy className="h-3 w-3" />
                       )}
-                      {copiedId === org.id ? "Copied" : "ID"}
+                      <span>{copiedId === org.id ? "Copied" : "ID"}</span>
                     </button>
                   </div>
 
                   <button
                     type="button"
                     disabled={updating}
-                    onClick={() =>
+                    onClick={() => {
+                      const nextStatus = isSuspended ? "active" : "suspended";
                       startTransition(async () => {
-                        const res = await setOrganizationStatusAction(
-                          org.id,
-                          isSuspended ? "active" : "suspended",
-                        );
+                        const res = await setOrganizationStatusAction(org.id, nextStatus);
+                        if (res.ok) updateRowLocally(org.id, { status: nextStatus });
                         setFeedback({ ok: res.ok, text: res.message });
-                      })
-                    }
+                      });
+                    }}
                     className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
                       isSuspended
                         ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
