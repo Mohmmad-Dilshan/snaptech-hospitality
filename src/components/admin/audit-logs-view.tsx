@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, ScrollText, Search } from "lucide-react";
+import { Download, RotateCcw, ScrollText, Search } from "lucide-react";
+import { downloadCsv } from "@/lib/export/csv";
 
 export interface AdminAuditLogRow {
   id: string;
@@ -11,6 +12,43 @@ export interface AdminAuditLogRow {
   createdAt: string;
 }
 
+const DATE_RANGES = [
+  { key: "all", label: "All time", days: 0 },
+  { key: "today", label: "Today", days: 1 },
+  { key: "7d", label: "7 Days", days: 7 },
+  { key: "30d", label: "30 Days", days: 30 },
+] as const;
+
+type DateRangeKey = (typeof DATE_RANGES)[number]["key"];
+
+function getActionBadgeClass(action: string): string {
+  const lower = action.toLowerCase();
+  if (
+    lower.includes("suspend") ||
+    lower.includes("removed") ||
+    lower.includes("disabled") ||
+    lower.includes("rejected")
+  ) {
+    return "border-danger/20 bg-danger/10 text-danger";
+  }
+  if (
+    lower.includes("enabled") ||
+    lower.includes("added") ||
+    lower.includes("approved") ||
+    lower.includes("reactivated") ||
+    lower.includes("created")
+  ) {
+    return "border-success/20 bg-success/10 text-success";
+  }
+  return "border-primary/20 bg-primary-soft text-primary";
+}
+
+function getCutoffMs(rangeKey: DateRangeKey): number {
+  const meta = DATE_RANGES.find((r) => r.key === rangeKey);
+  if (!meta || meta.days === 0) return 0;
+  return Date.now() - meta.days * 86400000;
+}
+
 export function AuditLogsView({
   logs,
 }: Readonly<{
@@ -18,6 +56,8 @@ export function AuditLogsView({
 }>) {
   const [query, setQuery] = useState("");
   const [entityFilter, setEntityFilter] = useState("all");
+  const [range, setRange] = useState<DateRangeKey>("all");
+  const [nowCutoff, setNowCutoff] = useState(0);
 
   const entityTypes = useMemo(() => {
     const unique = Array.from(new Set(logs.map((l) => l.entityType))).sort((a, b) =>
@@ -30,6 +70,7 @@ export function AuditLogsView({
     const q = query.trim().toLowerCase();
     return logs.filter((log) => {
       if (entityFilter !== "all" && log.entityType !== entityFilter) return false;
+      if (nowCutoff > 0 && new Date(log.createdAt).getTime() < nowCutoff) return false;
       if (
         q &&
         !log.action.toLowerCase().includes(q) &&
@@ -40,27 +81,28 @@ export function AuditLogsView({
       }
       return true;
     });
-  }, [logs, query, entityFilter]);
+  }, [logs, query, entityFilter, nowCutoff]);
 
-  const exportCsv = () => {
-    const header = "Timestamp (UTC),Action,Entity,Actor Email";
-    const rows = filtered.map((l) =>
-      [
+  const hasFilters = Boolean(query.trim()) || entityFilter !== "all" || range !== "all";
+
+  const resetFilters = () => {
+    setQuery("");
+    setEntityFilter("all");
+    setRange("all");
+    setNowCutoff(0);
+  };
+
+  const handleExport = () => {
+    downloadCsv(
+      "snaptech-audit-logs.csv",
+      ["Timestamp (UTC)", "Action", "Entity", "Actor Email"],
+      filtered.map((l) => [
         l.createdAt.slice(0, 19).replace("T", " "),
         l.action,
         l.entityType,
-        l.actorEmail ?? "",
-      ].join(","),
+        l.actorEmail ?? "System",
+      ]),
     );
-    const blob = new Blob([[header, ...rows].join("\n")], {
-      type: "text/csv;charset=utf-8",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "snaptech-audit-logs.csv";
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   if (logs.length === 0) {
@@ -86,15 +128,36 @@ export function AuditLogsView({
           </h2>
           <p className="text-xs text-muted">Immutable trail of admin &amp; tenant events.</p>
         </div>
-        <button
-          type="button"
-          disabled={filtered.length === 0}
-          onClick={exportCsv}
-          className="btn-secondary !h-9 !px-3.5 !text-xs disabled:opacity-50"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Export CSV
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-xl border border-border bg-background p-1">
+            {DATE_RANGES.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setRange(item.key);
+                  setNowCutoff(getCutoffMs(item.key));
+                }}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  range === item.key
+                    ? "bg-surface text-foreground shadow-2xs"
+                    : "text-muted hover:text-foreground"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={filtered.length === 0}
+            onClick={handleExport}
+            className="btn-secondary !h-9 !px-3.5 !text-xs disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export CSV</span>
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,6 +176,16 @@ export function AuditLogsView({
               {type.replaceAll("_", " ")}
             </button>
           ))}
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="ml-1 inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
+            >
+              <RotateCcw className="h-3 w-3" />
+              <span>Reset</span>
+            </button>
+          )}
         </div>
 
         <div className="relative w-full sm:w-64">
@@ -129,38 +202,65 @@ export function AuditLogsView({
       {filtered.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted">No matching audit logs found.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted">
-              <tr>
-                <th className="py-2.5 pr-4">Action</th>
-                <th className="py-2.5 pr-4">Entity</th>
-                <th className="py-2.5 pr-4">Actor</th>
-                <th className="py-2.5">Timestamp (UTC)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {filtered.map((log) => (
-                <tr key={log.id} className="transition-colors hover:bg-background/60">
-                  <td className="py-3 pr-4">
-                    <code className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
-                      {log.action}
-                    </code>
-                  </td>
-                  <td className="py-3 pr-4 capitalize text-muted">
-                    {log.entityType.replaceAll("_", " ")}
-                  </td>
-                  <td className="py-3 pr-4 text-xs text-muted">
-                    {log.actorEmail ?? "System"}
-                  </td>
-                  <td className="py-3 font-mono text-xs text-muted whitespace-nowrap">
-                    {log.createdAt.slice(0, 19).replace("T", " ")}
-                  </td>
+        <>
+          {/* Mobile card list */}
+          <div className="space-y-2.5 sm:hidden">
+            {filtered.map((log) => (
+              <div
+                key={log.id}
+                className="rounded-xl border border-border bg-background/50 p-3.5 space-y-1.5"
+              >
+                <span
+                  className={`inline-flex rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${getActionBadgeClass(log.action)}`}
+                >
+                  {log.action}
+                </span>
+                <p className="text-xs text-muted capitalize">
+                  {log.entityType.replaceAll("_", " ")} · {log.actorEmail ?? "System"}
+                </p>
+                <p className="font-mono text-[10px] text-muted">
+                  {log.createdAt.slice(0, 19).replace("T", " ")} UTC
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden overflow-x-auto sm:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <tr>
+                  <th className="py-2.5 pr-4">Action</th>
+                  <th className="py-2.5 pr-4">Entity</th>
+                  <th className="py-2.5 pr-4">Actor</th>
+                  <th className="py-2.5">Timestamp (UTC)</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {filtered.map((log) => (
+                  <tr key={log.id} className="transition-colors hover:bg-background/60">
+                    <td className="py-3 pr-4">
+                      <code
+                        className={`inline-flex rounded-md border px-2 py-0.5 font-mono text-xs font-semibold ${getActionBadgeClass(log.action)}`}
+                      >
+                        {log.action}
+                      </code>
+                    </td>
+                    <td className="py-3 pr-4 capitalize text-muted">
+                      {log.entityType.replaceAll("_", " ")}
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-muted">
+                      {log.actorEmail ?? "System"}
+                    </td>
+                    <td className="py-3 font-mono text-xs text-muted whitespace-nowrap">
+                      {log.createdAt.slice(0, 19).replace("T", " ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

@@ -4,8 +4,11 @@ import {
   Activity,
   ArrowRight,
   Building2,
+  CheckCircle2,
+  CircleAlert,
   ClipboardList,
   CreditCard,
+  IndianRupee,
   QrCode,
   ScrollText,
   ShieldCheck,
@@ -15,6 +18,7 @@ import {
 } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminShellGate } from "@/components/admin/admin-shell-gate";
+import { getServerEnv, isCloudinaryConfigured, isSupabaseConfigured } from "@/config/env";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { formatINR } from "@/lib/money";
 import {
@@ -32,6 +36,10 @@ type OverviewOrgRow = {
   plan_code?: string | null;
   online_payments_enabled?: boolean | null;
 };
+
+const PLAN_PRICE_MAP = new Map(
+  DEFAULT_PLAN_DEFINITIONS.map((p) => [p.code, p.monthlyPriceMinorUnits]),
+);
 
 function countMap(values: string[]): Array<[string, number]> {
   const counts = new Map<string, number>();
@@ -84,31 +92,31 @@ function BreakdownCard({
 
 const QUICK_ACTIONS = [
   {
-    href: "/admin/features",
-    title: "Feature Controls",
-    desc: "Turn modules ON/OFF & approve upgrades",
-    icon: SlidersHorizontal,
-    tone: "bg-primary-soft text-primary",
-  },
-  {
     href: "/admin/organizations",
     title: "Businesses",
-    desc: "Plans, Online Pay & suspend/activate",
+    desc: "Plans, Online Pay & CSV export",
     icon: Building2,
     tone: "bg-emerald-50 text-emerald-700",
   },
   {
-    href: "/admin/audit-logs",
-    title: "Audit Logs",
-    desc: "Search & export platform actions",
-    icon: ScrollText,
+    href: "/admin/users",
+    title: "Users",
+    desc: "Directory & admin promotion",
+    icon: Users,
     tone: "bg-sky-50 text-sky-800",
   },
   {
-    href: "/admin/security",
-    title: "2FA & Security",
-    desc: "Protect Master Admin login",
-    icon: ShieldCheck,
+    href: "/admin/features",
+    title: "Feature Controls",
+    desc: "Sliding switches & upgrades",
+    icon: SlidersHorizontal,
+    tone: "bg-primary-soft text-primary",
+  },
+  {
+    href: "/admin/audit-logs",
+    title: "Audit Logs",
+    desc: "Search, filter & export trail",
+    icon: ScrollText,
     tone: "bg-amber-50 text-amber-800",
   },
 ] as const;
@@ -122,6 +130,7 @@ function AdminOverviewContent() {
     >
       {async () => {
         const admin = createSupabaseAdminClient();
+        const serverEnv = getServerEnv();
         const [
           totalRes,
           activeRes,
@@ -131,6 +140,7 @@ function AdminOverviewContent() {
           usersRes,
           orgsFullRes,
           flagSnapshot,
+          recentLogsRes,
         ] = await Promise.all([
           admin.from("organizations").select("id", { count: "exact", head: true }),
           admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "active"),
@@ -144,6 +154,11 @@ function AdminOverviewContent() {
             .order("created_at", { ascending: false })
             .limit(100),
           getPlatformFeatureFlagsWithStatus(),
+          admin
+            .from("audit_logs")
+            .select("id, action, entity_type, created_at")
+            .order("created_at", { ascending: false })
+            .limit(5),
         ]);
 
         let allOrgs: OverviewOrgRow[] = (orgsFullRes.data ?? []) as OverviewOrgRow[];
@@ -166,43 +181,80 @@ function AdminOverviewContent() {
         }
 
         const recentOrgs = allOrgs.slice(0, 5);
+        const recentLogs = recentLogsRes.data ?? [];
         const typeBreakdown = countMap(allOrgs.map((o) => o.business_type));
         const planBreakdown = countMap(allOrgs.map((o) => o.plan_code ?? "free"));
         const onlinePayCount = allOrgs.filter((o) => Boolean(o.online_payments_enabled)).length;
         const enabledFlagsCount = Object.values(flagSnapshot.flags).filter(Boolean).length;
 
+        const estimatedMrrMinor = allOrgs
+          .filter((o) => o.status === "active")
+          .reduce((sum, o) => sum + (PLAN_PRICE_MAP.get(o.plan_code ?? "free") ?? 0), 0);
+
+        const razorpayReady = Boolean(
+          serverEnv.RAZORPAY_KEY_ID &&
+            serverEnv.RAZORPAY_KEY_SECRET &&
+            serverEnv.RAZORPAY_WEBHOOK_SECRET,
+        );
+
+        const readiness = [
+          { label: "Supabase Database", ready: isSupabaseConfigured(), note: "Connected" },
+          {
+            label: "Migration 0012 (Flags & Plans)",
+            ready: flagSnapshot.migrationReady,
+            note: flagSnapshot.migrationReady ? "Applied" : "Run in SQL Editor",
+          },
+          {
+            label: "Cloudinary Media Uploads",
+            ready: isCloudinaryConfigured(),
+            note: isCloudinaryConfigured() ? "Ready" : "Env vars pending",
+          },
+          {
+            label: "Razorpay Online Payments",
+            ready: razorpayReady,
+            note: razorpayReady ? "Ready" : "Optional (keys pending)",
+          },
+        ];
+
         const stats = [
-          { label: "Total Businesses", value: totalRes.count ?? 0, href: "/admin/organizations", icon: Building2, tone: "bg-slate-100 text-slate-800" },
-          { label: "Active", value: activeRes.count ?? 0, href: "/admin/organizations", icon: Activity, tone: "bg-emerald-50 text-emerald-700" },
-          { label: "Suspended", value: suspendedRes.count ?? 0, href: "/admin/organizations", icon: XCircle, tone: "bg-red-50 text-red-700" },
-          { label: "Total Orders", value: ordersRes.count ?? 0, href: "/admin/audit-logs", icon: ClipboardList, tone: "bg-amber-50 text-amber-800" },
-          { label: "QR Codes", value: qrRes.count ?? 0, href: "/admin/organizations", icon: QrCode, tone: "bg-primary-soft text-primary" },
-          { label: "Users", value: usersRes.count ?? 0, href: "/admin/audit-logs", icon: Users, tone: "bg-sky-50 text-sky-800" },
+          { label: "Total Businesses", value: String(totalRes.count ?? 0), href: "/admin/organizations", icon: Building2, tone: "bg-slate-100 text-slate-800" },
+          { label: "Active", value: String(activeRes.count ?? 0), href: "/admin/organizations", icon: Activity, tone: "bg-emerald-50 text-emerald-700" },
+          { label: "Suspended", value: String(suspendedRes.count ?? 0), href: "/admin/organizations", icon: XCircle, tone: "bg-red-50 text-red-700" },
+          { label: "Total Orders", value: String(ordersRes.count ?? 0), href: "/admin/audit-logs", icon: ClipboardList, tone: "bg-amber-50 text-amber-800" },
+          { label: "QR Codes", value: String(qrRes.count ?? 0), href: "/admin/organizations", icon: QrCode, tone: "bg-primary-soft text-primary" },
+          { label: "Users", value: String(usersRes.count ?? 0), href: "/admin/users", icon: Users, tone: "bg-sky-50 text-sky-800" },
         ];
 
         return (
           <div className="space-y-5">
-            {/* Light Executive Control Tower Hero */}
+            {/* Light Executive Control Tower Hero with Est. MRR */}
             <div className="surface-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl border-primary/15 bg-gradient-to-br from-surface via-[#f8fcfa] to-primary-soft/60 px-5 py-5 sm:px-6">
               <div>
                 <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  Verified Admin Session · {enabledFlagsCount}/4 Features ON
+                  Verified Admin · {enabledFlagsCount}/4 Features ON
                 </div>
                 <h2 className="mt-2.5 text-xl font-extrabold tracking-tight text-foreground">
                   SnapTech Control Tower
                 </h2>
                 <p className="mt-0.5 text-xs text-muted sm:text-sm">
-                  Control feature switches, business plans, online payments, and audit logs in one place.
+                  Monitor tenants, users, MRR, feature switches, and audit history in one view.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Link href="/admin/features" className="btn-primary !h-9 !px-4 !text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="rounded-xl border border-primary/15 bg-surface px-4 py-2.5">
+                  <p className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+                    <IndianRupee className="h-3 w-3" />
+                    Est. Active MRR
+                  </p>
+                  <p className="mt-0.5 text-lg font-extrabold text-foreground tabular-nums">
+                    {formatINR(estimatedMrrMinor).replace(".00", "")}
+                    <span className="ml-0.5 text-[11px] font-medium text-muted">/mo</span>
+                  </p>
+                </div>
+                <Link href="/admin/features" className="btn-primary !h-10 !px-4 !text-xs">
                   <SlidersHorizontal className="h-3.5 w-3.5" />
-                  Feature Controls
-                </Link>
-                <Link href="/admin/organizations" className="btn-secondary !h-9 !px-4 !text-xs">
-                  Manage Businesses
+                  <span>Controls</span>
                 </Link>
               </div>
             </div>
@@ -265,46 +317,70 @@ function AdminOverviewContent() {
               })}
             </div>
 
-            {/* Live Feature Controls Strip */}
-            <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <SlidersHorizontal className="h-4 w-4 text-primary" />
-                  <h2 className="text-sm font-bold text-foreground">Live Feature Switches</h2>
+            {/* Live Feature Switches + System Readiness */}
+            <div className="grid gap-5 lg:grid-cols-12">
+              <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-5 lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <SlidersHorizontal className="h-4 w-4 text-primary" />
+                    <h2 className="text-sm font-bold text-foreground">Live Feature Switches</h2>
+                  </div>
+                  <Link
+                    href="/admin/features"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    Manage <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
-                <Link
-                  href="/admin/features"
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                >
-                  Toggle ON/OFF <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-                {PLATFORM_FEATURE_META.map((feat) => {
-                  const isOn = flagSnapshot.flags[feat.key];
-                  return (
-                    <Link
-                      key={feat.key}
-                      href="/admin/features"
-                      className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/60 px-3 py-2.5 transition-colors hover:border-border-strong hover:bg-surface"
-                    >
-                      <span className="truncate text-xs font-semibold text-foreground">
-                        {feat.label.split(" ")[0]} {feat.label.split(" ")[1]}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          isOn
-                            ? "bg-success/15 text-success"
-                            : "bg-surface-subtle text-muted"
-                        }`}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {PLATFORM_FEATURE_META.map((feat) => {
+                    const isOn = flagSnapshot.flags[feat.key];
+                    return (
+                      <Link
+                        key={feat.key}
+                        href="/admin/features"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-border bg-background/60 px-3 py-2.5 transition-colors hover:border-border-strong hover:bg-surface"
                       >
-                        {isOn ? "ON" : "OFF"}
+                        <span className="truncate text-xs font-semibold text-foreground">
+                          {feat.label.split(" ")[0]} {feat.label.split(" ")[1]}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            isOn ? "bg-success/15 text-success" : "bg-surface-subtle text-muted"
+                          }`}
+                        >
+                          {isOn ? "ON" : "OFF"}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-5 lg:col-span-5">
+                <h2 className="text-sm font-bold text-foreground">System Readiness</h2>
+                <ul className="space-y-2">
+                  {readiness.map((item) => (
+                    <li
+                      key={item.label}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/50 px-3 py-2 text-xs"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-foreground">
+                        {item.ready ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+                        ) : (
+                          <CircleAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        )}
+                        <span className="truncate">{item.label}</span>
                       </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
+                      <span className={`shrink-0 text-[10px] font-bold ${item.ready ? "text-success" : "text-amber-700"}`}>
+                        {item.note}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
 
             <div className="grid gap-5 lg:grid-cols-12">
               {/* Recent Signups */}
@@ -343,41 +419,79 @@ function AdminOverviewContent() {
                 )}
               </section>
 
-              <div className="space-y-5 lg:col-span-6">
-                <div className="grid gap-5 sm:grid-cols-2">
-                  <BreakdownCard
-                    title="By Business Type"
-                    entries={typeBreakdown}
-                    barClass="bg-primary"
-                    emptyLabel="No breakdown data yet."
-                  />
-                  <BreakdownCard
-                    title="By Active Plan"
-                    entries={planBreakdown}
-                    barClass="bg-emerald-500"
-                    emptyLabel="No plan data yet."
-                  />
-                </div>
-                <div className="surface-panel flex items-center justify-between gap-3 rounded-2xl px-5 py-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-                      <CreditCard className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <p className="text-xs font-semibold text-muted">Online Payments Enabled</p>
-                      <p className="text-lg font-extrabold text-foreground tabular-nums">
-                        {onlinePayCount}{" "}
-                        <span className="text-xs font-medium text-muted">/ {allOrgs.length} businesses</span>
-                      </p>
-                    </div>
-                  </div>
+              {/* Recent Audit Activity */}
+              <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6 lg:col-span-6">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-base font-bold text-foreground">Recent Activity</h2>
                   <Link
-                    href="/admin/organizations"
-                    className="text-xs font-bold text-primary hover:underline"
+                    href="/admin/audit-logs"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                   >
-                    Manage →
+                    Full trail
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
+                {recentLogs.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-muted">No activity logged yet.</p>
+                ) : (
+                  <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+                    {recentLogs.map((log) => (
+                      <li
+                        key={log.id}
+                        className="flex items-center justify-between gap-3 bg-surface px-4 py-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <code className="truncate font-mono font-semibold text-foreground">
+                            {log.action}
+                          </code>
+                          <p className="mt-0.5 capitalize text-[11px] text-muted">
+                            {log.entity_type.replaceAll("_", " ")}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[10px] text-muted">
+                          {log.created_at.slice(0, 16).replace("T", " ")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-12">
+              <div className="grid gap-5 sm:grid-cols-2 lg:col-span-8">
+                <BreakdownCard
+                  title="By Business Type"
+                  entries={typeBreakdown}
+                  barClass="bg-primary"
+                  emptyLabel="No breakdown data yet."
+                />
+                <BreakdownCard
+                  title="By Active Plan"
+                  entries={planBreakdown}
+                  barClass="bg-emerald-500"
+                  emptyLabel="No plan data yet."
+                />
+              </div>
+              <div className="surface-panel flex flex-col justify-between gap-4 rounded-2xl p-5 lg:col-span-4">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                    <CreditCard className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold text-muted">Online Payments Enabled</p>
+                    <p className="text-xl font-extrabold text-foreground tabular-nums">
+                      {onlinePayCount}{" "}
+                      <span className="text-xs font-medium text-muted">/ {allOrgs.length}</span>
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/admin/organizations"
+                  className="btn-secondary !h-9 w-full !text-xs"
+                >
+                  Manage Tenant Payments →
+                </Link>
               </div>
             </div>
 
