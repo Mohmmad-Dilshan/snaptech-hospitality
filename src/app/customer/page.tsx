@@ -1,20 +1,35 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { MapPin, QrCode, UtensilsCrossed } from "lucide-react";
+import { MapPin, QrCode, Tag, UtensilsCrossed } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { hashQrToken } from "@/lib/qr/token";
 import { isSupabaseConfigured } from "@/config/env";
+import { computeDiscountInfo } from "@/modules/menu/offers";
 import {
   CustomerMenuCart,
   type PublicMenuItem,
 } from "@/components/customer/customer-menu-cart";
 
+type RawCustomerMenuRow = {
+  id: string;
+  name: string;
+  description?: string | null;
+  base_price_minor_units: number | string;
+  compare_at_price_minor_units?: number | string | null;
+  dietary_type: string;
+  prep_time_minutes?: number | null;
+  badge_label?: string | null;
+  is_featured?: boolean | null;
+  image_url: string | null;
+  menu_categories?: { name?: string } | { name?: string }[] | null;
+};
+
 async function CustomerQrContent({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{ token?: string }>;
-}) {
+}>) {
   const params = await searchParams;
   const rawToken = params.token?.trim();
 
@@ -29,7 +44,7 @@ async function CustomerQrContent({
         </h1>
         <p className="text-sm leading-relaxed text-muted">
           Point your phone camera at the QR code placed on your table or hotel room to browse the
-          live menu and order straight to the kitchen — no app download required.
+          live menu, see today&apos;s offers, and order straight to the kitchen — no app required.
         </p>
         <div className="pt-2">
           <Link href="/" className="btn-secondary !py-2 !text-xs">
@@ -80,39 +95,61 @@ async function CustomerQrContent({
   const orgName = Array.isArray(orgRel) ? orgRel[0]?.name : orgRel?.name;
   const outletName = Array.isArray(outletRel) ? outletRel[0]?.name : outletRel?.name;
 
-  const { data: rawItems } = await admin
+  const fullQuery = await admin
     .from("menu_items")
     .select(
-      "id, name, description, base_price_minor_units, dietary_type, image_url, menu_categories(name)",
+      "id, name, description, base_price_minor_units, compare_at_price_minor_units, dietary_type, prep_time_minutes, badge_label, is_featured, image_url, menu_categories(name)",
     )
     .eq("organization_id", qr.organization_id)
     .eq("outlet_id", qr.outlet_id)
     .eq("is_available", true)
     .order("name", { ascending: true });
 
-  const items: PublicMenuItem[] = (rawItems ?? []).map((item) => {
-    const catRel = item.menu_categories as
-      | { name?: string }
-      | { name?: string }[]
-      | null
-      | undefined;
+  let rawItems: RawCustomerMenuRow[] = (fullQuery.data ?? []) as RawCustomerMenuRow[];
+
+  // Graceful fallback if migration 0009 has not been run on Supabase yet
+  if (fullQuery.error) {
+    const fallbackQuery = await admin
+      .from("menu_items")
+      .select(
+        "id, name, description, base_price_minor_units, dietary_type, prep_time_minutes, is_featured, image_url, menu_categories(name)",
+      )
+      .eq("organization_id", qr.organization_id)
+      .eq("outlet_id", qr.outlet_id)
+      .eq("is_available", true)
+      .order("name", { ascending: true });
+    rawItems = (fallbackQuery.data ?? []) as RawCustomerMenuRow[];
+  }
+
+  const items: PublicMenuItem[] = rawItems.map((item) => {
+    const catRel = item.menu_categories;
     const catName = Array.isArray(catRel)
       ? catRel[0]?.name ?? "Menu"
       : catRel?.name ?? "Menu";
     return {
       id: item.id,
       name: item.name,
-      description: item.description,
+      description: item.description ?? null,
       categoryName: catName,
       basePriceMinorUnits: Number(item.base_price_minor_units),
+      compareAtPriceMinorUnits:
+        item.compare_at_price_minor_units != null
+          ? Number(item.compare_at_price_minor_units)
+          : null,
       dietaryType: item.dietary_type,
+      prepTimeMinutes: Number(item.prep_time_minutes ?? 10),
+      badgeLabel: item.badge_label ?? null,
+      isFeatured: Boolean(item.is_featured),
       imageUrl: item.image_url,
     };
   });
 
+  const offerCount = items.filter(
+    (item) => computeDiscountInfo(item.basePriceMinorUnits, item.compareAtPriceMinorUnits).hasDiscount,
+  ).length;
+
   return (
     <div className="w-full max-w-xl space-y-4">
-      {/* Venue Header Card */}
       <header className="overflow-hidden rounded-3xl border border-border bg-surface shadow-xs">
         <div className="bg-admin-bg px-5 py-5 text-white">
           <div className="flex items-start justify-between gap-3">
@@ -136,9 +173,16 @@ async function CustomerQrContent({
             </span>
           </div>
         </div>
-        <div className="flex items-center justify-between px-5 py-2.5 text-[11px] font-medium text-muted bg-background/50">
-          <span>{items.length} dishes available right now</span>
-          <span>No login needed</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-background/50 px-5 py-2.5 text-[11px] font-medium text-muted">
+          <span>{items.length} dishes available</span>
+          {offerCount > 0 ? (
+            <span className="inline-flex items-center gap-1 font-bold text-success">
+              <Tag className="h-3 w-3" />
+              {offerCount} {offerCount === 1 ? "offer" : "offers"} live today
+            </span>
+          ) : (
+            <span>No login needed</span>
+          )}
         </div>
       </header>
 
@@ -149,9 +193,9 @@ async function CustomerQrContent({
 
 export default function CustomerPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{ token?: string }>;
-}) {
+}>) {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center px-4 py-6 sm:px-6 sm:py-8">
