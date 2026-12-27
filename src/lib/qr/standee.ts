@@ -20,7 +20,10 @@ function escapeHtml(text: string): string {
 }
 
 function safeFileSlug(label: string): string {
-  return label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "qr-card";
+  let slug = label.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
+  while (slug.startsWith("-")) slug = slug.slice(1);
+  while (slug.endsWith("-")) slug = slug.slice(0, -1);
+  return slug || "qr-card";
 }
 
 function drawRoundedRect(
@@ -227,8 +230,6 @@ export function buildPrintableCard(
  */
 export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
   if (cards.length === 0) return false;
-  const popup = globalThis.window?.open("", "_blank", "width=900,height=1000");
-  if (!popup) return false;
 
   const isSingle = cards.length === 1;
   const cardMarkup = cards
@@ -365,8 +366,13 @@ export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
 </body>
 </html>`;
 
-  popup.document.open();
-  popup.document.write(html);
-  popup.document.close();
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const blobUrl = URL.createObjectURL(blob);
+  const popup = globalThis.window?.open(blobUrl, "_blank", "width=900,height=1000");
+  if (!popup) {
+    URL.revokeObjectURL(blobUrl);
+    return false;
+  }
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
   return true;
 }

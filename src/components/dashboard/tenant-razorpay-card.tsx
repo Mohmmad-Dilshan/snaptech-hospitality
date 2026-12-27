@@ -41,6 +41,11 @@ function resolveBadge(
   };
 }
 
+function getSubmitLabel(pending: boolean, connected: boolean): string {
+  if (pending) return "Saving...";
+  return connected ? "Update Keys" : "Connect Razorpay";
+}
+
 export function TenantRazorpayCard({
   globalFlagOn,
   orgToggleOn,
@@ -222,7 +227,7 @@ export function TenantRazorpayCard({
               Encrypted with AES-256-GCM before saving. Never shown again.
             </span>
             <button type="submit" disabled={pending} className="btn-primary !h-9 !text-xs">
-              <span>{pending ? "Saving..." : connected ? "Update Keys" : "Connect Razorpay"}</span>
+              <span>{getSubmitLabel(pending, connected)}</span>
             </button>
           </div>
         </form>

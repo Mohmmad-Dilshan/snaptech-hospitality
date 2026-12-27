@@ -30,7 +30,10 @@ async function ClientPaymentSection() {
   }
 
   const status = await getTenantRazorpayStatus(ctx.organizationId);
-  const baseUrl = getPublicEnv().NEXT_PUBLIC_APP_URL.replace(/\/+$/, "");
+  let baseUrl = getPublicEnv().NEXT_PUBLIC_APP_URL;
+  while (baseUrl.endsWith("/")) {
+    baseUrl = baseUrl.slice(0, -1);
+  }
   const webhookUrl = `${baseUrl}/api/payments/webhook/${ctx.organizationId}`;
   const canManage = ctx.roleKey === "owner" || ctx.roleKey === "admin";
 
