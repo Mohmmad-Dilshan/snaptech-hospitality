@@ -228,31 +228,34 @@ async function CustomerQrContent({
             Live Menu
           </span>
 
-          <div className="relative z-10 flex items-end gap-3">
-            {logoUrl && (
-              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl border-2 border-white/85 bg-white shadow-md">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={logoUrl}
-                  alt={`${orgName ?? "Venue"} logo`}
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#0071e3]/35 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100 backdrop-blur-xs">
-                <UtensilsCrossed className="h-3 w-3" />
-                <span>{qr.label}</span>
-              </div>
-              <h1 className="mt-1.5 truncate text-2xl font-extrabold tracking-tight drop-shadow-xs">
-                {orgName ?? "Digital Menu"}
-              </h1>
-              {outletName && (
-                <p className="mt-0.5 flex items-center gap-1 text-xs text-white/85">
-                  <MapPin className="h-3 w-3 shrink-0" />
-                  <span>{outletName}</span>
-                </p>
+          <div className="relative z-10 flex items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-1 items-end gap-3">
+              {logoUrl && (
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl border-2 border-white/85 bg-white shadow-md">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoUrl}
+                    alt={`${orgName ?? "Venue"} logo`}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
               )}
+              <div className="min-w-0 flex-1">
+                <h1 className="truncate text-2xl font-extrabold tracking-tight drop-shadow-xs">
+                  {orgName ?? "Digital Menu"}
+                </h1>
+                {outletName && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-white/85">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{outletName}</span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/25 bg-[#0071e3]/85 px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm backdrop-blur-xs">
+              <UtensilsCrossed className="h-3 w-3 shrink-0" />
+              <span>{qr.label}</span>
             </div>
           </div>
         </div>
