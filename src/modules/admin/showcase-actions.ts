@@ -30,6 +30,9 @@ export interface ShowcaseSeedResult {
   credentials: SeededCredential[];
 }
 
+type AdminClient = ReturnType<typeof createSupabaseAdminClient>;
+type SeededDishRef = { id: string; name: string; priceMinor: number; taxBps: number };
+
 function generateSecurePassword(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$";
   const buf = randomBytes(12);
@@ -44,8 +47,27 @@ function revalidateAllAdminAndPublic(): void {
   revalidatePath("/customer");
 }
 
+function makeVenueStatus(
+  venue: ShowcaseVenue,
+  status: SeededCredential["status"],
+  password: string,
+  sampleMenuPath: string | null = null,
+  note?: string,
+): SeededCredential {
+  return {
+    name: venue.name,
+    businessType: venue.businessType,
+    planCode: venue.planCode,
+    email: venue.email,
+    password,
+    sampleMenuPath,
+    status,
+    note,
+  };
+}
+
 async function ensureAuthUser(
-  admin: ReturnType<typeof createSupabaseAdminClient>,
+  admin: AdminClient,
   venue: ShowcaseVenue,
 ): Promise<{ userId: string; password: string } | { error: string }> {
   const password = generateSecurePassword();
@@ -60,7 +82,6 @@ async function ensureAuthUser(
     return { userId: created.data.user.id, password };
   }
 
-  // Fallback if the email already exists in Auth
   const list = await admin.auth.admin.listUsers({ perPage: 200 });
   const existing = (list.data?.users ?? []).find(
     (u) => u.email?.toLowerCase() === venue.email.toLowerCase(),
@@ -77,14 +98,42 @@ async function ensureAuthUser(
   return { userId: existing.id, password };
 }
 
+async function seedVenueCategories(
+  admin: AdminClient,
+  orgId: string,
+  outletId: string,
+  userId: string,
+  categoryNames: readonly string[],
+): Promise<Map<string, string>> {
+  const catMap = new Map<string, string>();
+  const { data: menu } = await admin
+    .from("menus")
+    .insert({ organization_id: orgId, outlet_id: outletId, name: "Main Menu", created_by: userId })
+    .select("id")
+    .single();
+
+  if (!menu?.id) return catMap;
+
+  for (let i = 0; i < categoryNames.length; i++) {
+    const catName = categoryNames[i];
+    const { data: cat } = await admin
+      .from("menu_categories")
+      .insert({ organization_id: orgId, menu_id: menu.id, name: catName, sort_order: i, is_active: true })
+      .select("id")
+      .single();
+    if (cat?.id) catMap.set(catName, cat.id);
+  }
+  return catMap;
+}
+
 async function insertVenueDishes(
-  admin: ReturnType<typeof createSupabaseAdminClient>,
+  admin: AdminClient,
   orgId: string,
   outletId: string,
   catMap: Map<string, string>,
   dishes: readonly ShowcaseDish[],
-): Promise<Array<{ id: string; name: string; priceMinor: number; taxBps: number }>> {
-  const created: Array<{ id: string; name: string; priceMinor: number; taxBps: number }> = [];
+): Promise<SeededDishRef[]> {
+  const created: SeededDishRef[] = [];
   for (const dish of dishes) {
     const categoryId = catMap.get(dish.category);
     if (!categoryId) continue;
@@ -113,26 +162,67 @@ async function insertVenueDishes(
       .select("id")
       .single();
 
-    if (full.data?.id) {
-      created.push({ id: full.data.id, name: dish.name, priceMinor: baseMinor, taxBps: 500 });
-      continue;
-    }
-
-    const fallback = await admin.from("menu_items").insert(baseRow).select("id").single();
-    if (fallback.data?.id) {
-      created.push({ id: fallback.data.id, name: dish.name, priceMinor: baseMinor, taxBps: 500 });
+    const row = full.data ?? (await admin.from("menu_items").insert(baseRow).select("id").single()).data;
+    if (row?.id) {
+      created.push({ id: row.id, name: dish.name, priceMinor: baseMinor, taxBps: 500 });
     }
   }
   return created;
 }
 
+async function seedVenueTablesAndQrs(
+  admin: AdminClient,
+  orgId: string,
+  outletId: string,
+  userId: string,
+  resources: ShowcaseVenue["qrResources"],
+  qrSecret: string | null,
+): Promise<{ tableIds: string[]; sampleMenuPath: string | null }> {
+  const tableIds: string[] = [];
+  let sampleMenuPath: string | null = null;
+
+  for (let i = 0; i < resources.length; i++) {
+    const res = resources[i];
+    if (res.type === "table") {
+      const { data: tbl } = await admin
+        .from("dining_tables")
+        .insert({
+          organization_id: orgId,
+          outlet_id: outletId,
+          table_number: `T-${i + 1}`,
+          label: res.label,
+          capacity: 4,
+          state: i === 0 ? "occupied" : "available",
+        })
+        .select("id")
+        .single();
+      if (tbl?.id) tableIds.push(tbl.id);
+    }
+
+    const rawToken = generateOpaqueQrToken(24);
+    await admin.from("qr_codes").insert({
+      organization_id: orgId,
+      outlet_id: outletId,
+      resource_type: res.type,
+      label: res.label,
+      token_hash: hashQrToken(rawToken),
+      encrypted_token: qrSecret ? encryptQrToken(rawToken, qrSecret) : null,
+      status: "active",
+      created_by: userId,
+    });
+    sampleMenuPath ??= `/customer?token=${encodeURIComponent(rawToken)}`;
+  }
+
+  return { tableIds, sampleMenuPath };
+}
+
 async function seedSingleOrders(
-  admin: ReturnType<typeof createSupabaseAdminClient>,
+  admin: AdminClient,
   orgId: string,
   outletId: string,
   venueSlug: string,
   tableIds: string[],
-  items: Array<{ id: string; name: string; priceMinor: number; taxBps: number }>,
+  items: SeededDishRef[],
 ): Promise<string[]> {
   if (items.length < 2) return [];
   const specs = [
@@ -193,7 +283,7 @@ async function seedSingleOrders(
 }
 
 async function seedSingleVenue(
-  admin: ReturnType<typeof createSupabaseAdminClient>,
+  admin: AdminClient,
   venue: ShowcaseVenue,
   qrSecret: string | null,
 ): Promise<SeededCredential> {
@@ -204,214 +294,63 @@ async function seedSingleVenue(
     .maybeSingle();
 
   if (existingOrg) {
-    return {
-      name: venue.name,
-      businessType: venue.businessType,
-      planCode: venue.planCode,
-      email: venue.email,
-      password: "(already exists — reset in Users if needed)",
-      sampleMenuPath: null,
-      status: "already_exists",
-      note: "Skipped duplicate",
-    };
+    return makeVenueStatus(venue, "already_exists", "(exists)", null, "Skipped duplicate");
   }
 
   const userRes = await ensureAuthUser(admin, venue);
   if ("error" in userRes) {
-    return {
-      name: venue.name,
-      businessType: venue.businessType,
-      planCode: venue.planCode,
-      email: venue.email,
-      password: "",
-      sampleMenuPath: null,
-      status: "error",
-      note: userRes.error,
-    };
+    return makeVenueStatus(venue, "error", "", null, userRes.error);
   }
 
   await admin.from("user_profiles").upsert(
-    {
-      id: userRes.userId,
-      email: venue.email,
-      full_name: venue.ownerName,
-      phone: venue.phone,
-      is_platform_admin: false,
-    },
+    { id: userRes.userId, email: venue.email, full_name: venue.ownerName, phone: venue.phone, is_platform_admin: false },
     { onConflict: "id" },
   );
 
   const orgInsert = await admin
     .from("organizations")
-    .insert({
-      name: venue.name,
-      slug: venue.slug,
-      business_type: venue.businessType,
-      status: "active",
-      plan_code: venue.planCode,
-      created_by: userRes.userId,
-    })
+    .insert({ name: venue.name, slug: venue.slug, business_type: venue.businessType, status: "active", plan_code: venue.planCode, created_by: userRes.userId })
     .select("id")
     .single();
 
   if (!orgInsert.data?.id) {
-    return {
-      name: venue.name,
-      businessType: venue.businessType,
-      planCode: venue.planCode,
-      email: venue.email,
-      password: userRes.password,
-      sampleMenuPath: null,
-      status: "error",
-      note: orgInsert.error?.message ?? "Org insert failed",
-    };
+    return makeVenueStatus(venue, "error", userRes.password, null, orgInsert.error?.message ?? "Org insert failed");
   }
   const orgId = orgInsert.data.id;
 
-  await admin.from("organization_members").insert({
-    organization_id: orgId,
-    user_id: userRes.userId,
-    role_key: "owner",
-    is_active: true,
-  });
-
-  await admin.from("business_profiles").insert({
-    organization_id: orgId,
-    business_email: venue.email,
-    contact_phone: venue.phone,
-    city: venue.city,
-    state: venue.state,
-    country: "IN",
-    promo_banner_text: venue.promoBanner,
-  });
+  await Promise.all([
+    admin.from("organization_members").insert({ organization_id: orgId, user_id: userRes.userId, role_key: "owner", is_active: true }),
+    admin.from("business_profiles").insert({ organization_id: orgId, business_email: venue.email, contact_phone: venue.phone, city: venue.city, state: venue.state, country: "IN", promo_banner_text: venue.promoBanner }),
+  ]);
 
   const { data: outlet } = await admin
     .from("outlets")
-    .insert({
-      organization_id: orgId,
-      name: "Main Branch",
-      code: "MAIN",
-      city: venue.city,
-      state: venue.state,
-      phone: venue.phone,
-      created_by: userRes.userId,
-    })
+    .insert({ organization_id: orgId, name: "Main Branch", code: "MAIN", city: venue.city, state: venue.state, phone: venue.phone, created_by: userRes.userId })
     .select("id")
     .single();
 
   if (!outlet?.id) {
-    return {
-      name: venue.name,
-      businessType: venue.businessType,
-      planCode: venue.planCode,
-      email: venue.email,
-      password: userRes.password,
-      sampleMenuPath: null,
-      status: "error",
-      note: "Outlet insert failed",
-    };
-  }
-  const outletId = outlet.id;
-
-  const { data: menu } = await admin
-    .from("menus")
-    .insert({
-      organization_id: orgId,
-      outlet_id: outletId,
-      name: "Main Menu",
-      created_by: userRes.userId,
-    })
-    .select("id")
-    .single();
-
-  const catMap = new Map<string, string>();
-  if (menu?.id) {
-    for (let i = 0; i < venue.categories.length; i++) {
-      const catName = venue.categories[i];
-      const { data: cat } = await admin
-        .from("menu_categories")
-        .insert({
-          organization_id: orgId,
-          menu_id: menu.id,
-          name: catName,
-          sort_order: i,
-          is_active: true,
-        })
-        .select("id")
-        .single();
-      if (cat?.id) catMap.set(catName, cat.id);
-    }
+    return makeVenueStatus(venue, "error", userRes.password, null, "Outlet insert failed");
   }
 
-  const seededDishes = await insertVenueDishes(admin, orgId, outletId, catMap, venue.dishes);
+  const catMap = await seedVenueCategories(admin, orgId, outlet.id, userRes.userId, venue.categories);
+  const seededDishes = await insertVenueDishes(admin, orgId, outlet.id, catMap, venue.dishes);
+  const { tableIds, sampleMenuPath } = await seedVenueTablesAndQrs(admin, orgId, outlet.id, userRes.userId, venue.qrResources, qrSecret);
+  const orderIds = await seedSingleOrders(admin, orgId, outlet.id, venue.slug, tableIds, seededDishes);
 
-  const tableIds: string[] = [];
-  let sampleMenuPath: string | null = null;
-  for (let i = 0; i < venue.qrResources.length; i++) {
-    const res = venue.qrResources[i];
-    if (res.type === "table") {
-      const { data: tbl } = await admin
-        .from("dining_tables")
-        .insert({
-          organization_id: orgId,
-          outlet_id: outletId,
-          table_number: `T-${i + 1}`,
-          label: res.label,
-          capacity: 4,
-          state: i === 0 ? "occupied" : "available",
-        })
-        .select("id")
-        .single();
-      if (tbl?.id) tableIds.push(tbl.id);
-    }
-
-    const rawToken = generateOpaqueQrToken(24);
-    const tokenHash = hashQrToken(rawToken);
-    const encryptedToken = qrSecret ? encryptQrToken(rawToken, qrSecret) : null;
-    await admin.from("qr_codes").insert({
-      organization_id: orgId,
-      outlet_id: outletId,
-      resource_type: res.type,
-      label: res.label,
-      token_hash: tokenHash,
-      encrypted_token: encryptedToken,
-      status: "active",
-      created_by: userRes.userId,
-    });
-    if (!sampleMenuPath) {
-      sampleMenuPath = `/customer?token=${encodeURIComponent(rawToken)}`;
-    }
-  }
-
-  const orderIds = await seedSingleOrders(
-    admin,
-    orgId,
-    outletId,
-    venue.slug,
-    tableIds,
-    seededDishes,
+  await Promise.all(
+    venue.reviews.map((rev, i) =>
+      admin.from("feedback").insert({
+        organization_id: orgId,
+        outlet_id: outlet.id,
+        order_id: orderIds[i] ?? null,
+        rating: rev.rating,
+        comment: rev.comment,
+      }),
+    ),
   );
 
-  for (let i = 0; i < venue.reviews.length; i++) {
-    const rev = venue.reviews[i];
-    await admin.from("feedback").insert({
-      organization_id: orgId,
-      outlet_id: outletId,
-      order_id: orderIds[i] ?? null,
-      rating: rev.rating,
-      comment: rev.comment,
-    });
-  }
-
-  return {
-    name: venue.name,
-    businessType: venue.businessType,
-    planCode: venue.planCode,
-    email: venue.email,
-    password: userRes.password,
-    sampleMenuPath,
-    status: "created",
-  };
+  return makeVenueStatus(venue, "created", userRes.password, sampleMenuPath);
 }
 
 export async function seedShowcaseDemosAction(): Promise<ShowcaseSeedResult> {
@@ -429,8 +368,7 @@ export async function seedShowcaseDemosAction(): Promise<ShowcaseSeedResult> {
   const credentials: SeededCredential[] = [];
 
   for (const venue of SHOWCASE_VENUES) {
-    const result = await seedSingleVenue(admin, venue, qrSecret);
-    credentials.push(result);
+    credentials.push(await seedSingleVenue(admin, venue, qrSecret));
   }
 
   const createdCount = credentials.filter((c) => c.status === "created").length;
@@ -466,7 +404,7 @@ export async function removeShowcaseDemosAction(): Promise<{
 
   const admin = createSupabaseAdminClient();
   const demoSlugs = SHOWCASE_VENUES.map((v) => v.slug);
-  const demoEmails = SHOWCASE_VENUES.map((v) => v.email.toLowerCase());
+  const demoEmails = new Set(SHOWCASE_VENUES.map((v) => v.email.toLowerCase()));
 
   const { error: orgErr } = await admin
     .from("organizations")
@@ -479,7 +417,7 @@ export async function removeShowcaseDemosAction(): Promise<{
 
   const { data: usersList } = await admin.auth.admin.listUsers({ perPage: 200 });
   const demoUsers = (usersList?.users ?? []).filter(
-    (u) => u.email && demoEmails.includes(u.email.toLowerCase()),
+    (u) => u.email && demoEmails.has(u.email.toLowerCase()),
   );
   await Promise.all(demoUsers.map((u) => admin.auth.admin.deleteUser(u.id)));
 
