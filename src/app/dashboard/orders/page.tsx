@@ -85,7 +85,7 @@ async function OrdersLiveContent() {
   return (
     <div className="space-y-4">
       <ServiceAlertsStrip alerts={alerts} />
-      <LiveOrdersBoard orders={orders} />
+      <LiveOrdersBoard orders={orders} alertIds={alerts.map((a) => a.id)} />
     </div>
   );
 }
