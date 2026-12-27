@@ -2,29 +2,30 @@
 
 import { useActionState, useMemo, useRef, useState, useTransition } from "react";
 import {
-  Clock,
-  Image as ImageIcon,
+  ChevronDown,
+  ChevronUp,
+  Download,
   Loader2,
-  Pencil,
   Plus,
+  RotateCcw,
   Search,
-  Sparkles,
-  Tag,
-  Trash2,
   UtensilsCrossed,
   X,
 } from "lucide-react";
-import { formatINR } from "@/lib/money";
+import { downloadCsv } from "@/lib/export/csv";
 import {
-  DietaryMark,
   MenuItemFormFields,
   SUGGESTED_CATEGORIES,
 } from "@/components/dashboard/menu-item-form-fields";
+import { MenuItemCard } from "@/components/dashboard/menu-item-card";
 import { computeDiscountInfo } from "@/modules/menu/offers";
 import {
+  bulkSetMenuAvailabilityAction,
   createMenuItemAction,
   deleteMenuItemAction,
+  duplicateMenuItemAction,
   toggleMenuItemAvailabilityAction,
+  toggleMenuItemFeaturedAction,
   updateMenuItemAction,
   type ActionResult,
 } from "@/modules/menu/actions";
@@ -54,6 +55,8 @@ function getSubmitLabel(photoBusy: boolean, pending: boolean, idleLabel: string)
 }
 
 type StatusFilter = "all" | "offers" | "featured" | "sold_out";
+type DietaryFilter = "all" | "veg" | "non_veg" | "egg" | "vegan";
+type SortKey = "newest" | "price_asc" | "price_desc" | "offer_desc" | "name_asc";
 
 const STATUS_TABS: Array<{ key: StatusFilter; label: string }> = [
   { key: "all", label: "All" },
@@ -62,17 +65,94 @@ const STATUS_TABS: Array<{ key: StatusFilter; label: string }> = [
   { key: "sold_out", label: "Sold out" },
 ];
 
+const DIETARY_TABS: Array<{ key: DietaryFilter; label: string }> = [
+  { key: "all", label: "All Types" },
+  { key: "veg", label: "Veg" },
+  { key: "non_veg", label: "Non-Veg" },
+  { key: "egg", label: "Egg" },
+  { key: "vegan", label: "Vegan" },
+];
+
+const SORT_OPTIONS: Array<{ key: SortKey; label: string }> = [
+  { key: "newest", label: "Default order" },
+  { key: "price_asc", label: "Price: Low → High" },
+  { key: "price_desc", label: "Price: High → Low" },
+  { key: "offer_desc", label: "Biggest Offer %" },
+  { key: "name_asc", label: "Name: A → Z" },
+];
+
+function getOfferPercent(item: LiveMenuItemRow): number {
+  return computeDiscountInfo(item.basePriceMinorUnits, item.compareAtPriceMinorUnits)
+    .discountPercent;
+}
+
+function matchesItemFilters(
+  item: LiveMenuItemRow,
+  filters: {
+    query: string;
+    categoryFilter: string;
+    statusFilter: StatusFilter;
+    dietaryFilter: DietaryFilter;
+  },
+): boolean {
+  if (filters.categoryFilter !== "All" && item.categoryName !== filters.categoryFilter) {
+    return false;
+  }
+  if (filters.dietaryFilter !== "all" && item.dietaryType !== filters.dietaryFilter) {
+    return false;
+  }
+  if (filters.statusFilter === "offers" && getOfferPercent(item) <= 0) return false;
+  if (filters.statusFilter === "featured" && !item.isFeatured) return false;
+  if (filters.statusFilter === "sold_out" && item.isAvailable) return false;
+
+  const q = filters.query.trim().toLowerCase();
+  if (
+    q &&
+    !item.name.toLowerCase().includes(q) &&
+    !item.categoryName.toLowerCase().includes(q) &&
+    !(item.badgeLabel ?? "").toLowerCase().includes(q)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function sortMenuItems(list: LiveMenuItemRow[], sortKey: SortKey): LiveMenuItemRow[] {
+  if (sortKey === "newest") return list;
+  const copy = [...list];
+  if (sortKey === "price_asc") {
+    return copy.sort((a, b) => a.basePriceMinorUnits - b.basePriceMinorUnits);
+  }
+  if (sortKey === "price_desc") {
+    return copy.sort((a, b) => b.basePriceMinorUnits - a.basePriceMinorUnits);
+  }
+  if (sortKey === "offer_desc") {
+    return copy.sort((a, b) => getOfferPercent(b) - getOfferPercent(a));
+  }
+  return copy.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function feedbackClass(ok: boolean): string {
+  return ok
+    ? "border-success/25 bg-success/10 text-success"
+    : "border-warning/30 bg-warning/10 text-foreground";
+}
+
 export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
   const formRef = useRef<HTMLFormElement | null>(null);
-  const [toggling, startTransition] = useTransition();
+  const [busy, startTransition] = useTransition();
+  const [showAddForm, setShowAddForm] = useState(items.length === 0);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>("all");
+  const [sortBy, setSortBy] = useState<SortKey>("newest");
   const [photoBusy, setPhotoBusy] = useState(false);
   const [editPhotoBusy, setEditPhotoBusy] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const [editingItem, setEditingItem] = useState<LiveMenuItemRow | null>(null);
   const [editMessage, setEditMessage] = useState<ActionResult | null>(null);
+  const [toast, setToast] = useState<ActionResult | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
   const [state, formAction, pending] = useActionState(
@@ -81,6 +161,8 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
       if (result.ok) {
         formRef.current?.reset();
         setFormKey((k) => k + 1);
+        setToast(result);
+        setShowAddForm(false);
       }
       return result;
     },
@@ -101,32 +183,63 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
 
   const counts = useMemo(() => {
     const available = items.filter((i) => i.isAvailable).length;
-    const onOffer = items.filter(
-      (i) => computeDiscountInfo(i.basePriceMinorUnits, i.compareAtPriceMinorUnits).hasDiscount,
-    ).length;
+    const onOffer = items.filter((i) => getOfferPercent(i) > 0).length;
     const featured = items.filter((i) => i.isFeatured).length;
-    const soldOut = items.length - available;
-    return { total: items.length, available, onOffer, featured, soldOut };
+    return {
+      total: items.length,
+      available,
+      onOffer,
+      featured,
+      soldOut: items.length - available,
+    };
   }, [items]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return items.filter((i) => {
-      if (categoryFilter !== "All" && i.categoryName !== categoryFilter) return false;
-      if (
-        statusFilter === "offers" &&
-        !computeDiscountInfo(i.basePriceMinorUnits, i.compareAtPriceMinorUnits).hasDiscount
-      ) {
-        return false;
-      }
-      if (statusFilter === "featured" && !i.isFeatured) return false;
-      if (statusFilter === "sold_out" && i.isAvailable) return false;
-      if (q && !i.name.toLowerCase().includes(q) && !i.categoryName.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
+    const matched = items.filter((item) =>
+      matchesItemFilters(item, { query, categoryFilter, statusFilter, dietaryFilter }),
+    );
+    return sortMenuItems(matched, sortBy);
+  }, [items, query, categoryFilter, statusFilter, dietaryFilter, sortBy]);
+
+  const hasFilters =
+    Boolean(query.trim()) ||
+    categoryFilter !== "All" ||
+    statusFilter !== "all" ||
+    dietaryFilter !== "all";
+
+  const resetFilters = () => {
+    setQuery("");
+    setCategoryFilter("All");
+    setStatusFilter("all");
+    setDietaryFilter("all");
+    setSortBy("newest");
+  };
+
+  const runAction = (fn: () => Promise<ActionResult>) => {
+    startTransition(async () => {
+      const res = await fn();
+      setToast(res);
     });
-  }, [items, query, categoryFilter, statusFilter]);
+  };
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      "snaptech-menu.csv",
+      ["Name", "Category", "Dietary", "Price (INR)", "MRP (INR)", "Offer %", "GST %", "Prep (min)", "Special", "Available"],
+      filtered.map((item) => [
+        item.name,
+        item.categoryName,
+        item.dietaryType,
+        (item.basePriceMinorUnits / 100).toFixed(2),
+        item.compareAtPriceMinorUnits != null ? (item.compareAtPriceMinorUnits / 100).toFixed(2) : "",
+        getOfferPercent(item) || "",
+        (item.taxRateBasisPoints / 100).toString(),
+        item.prepTimeMinutes,
+        item.isFeatured ? "Yes" : "No",
+        item.isAvailable ? "Available" : "Sold out",
+      ]),
+    );
+  };
 
   const handleEditSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -138,6 +251,7 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
       const res = await updateMenuItemAction(editingItem.id, formData);
       setEditMessage(res);
       if (res.ok) {
+        setToast(res);
         setEditingItem(null);
       }
     } finally {
@@ -145,106 +259,232 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Summary Strip */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Total Dishes</p>
-          <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">{counts.total}</p>
-        </div>
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-success">Available</p>
-          <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">{counts.available}</p>
-        </div>
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">On Offer</p>
-          <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">{counts.onOffer}</p>
-        </div>
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-danger">Sold out</p>
-          <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">{counts.soldOut}</p>
-        </div>
-      </div>
+  const kpiCards = [
+    { label: "Total Dishes", value: counts.total, tone: "text-muted" },
+    { label: "Available", value: counts.available, tone: "text-success" },
+    { label: "On Offer", value: counts.onOffer, tone: "text-primary" },
+    { label: "Sold out", value: counts.soldOut, tone: "text-danger" },
+  ];
 
-      {/* Add Item Form */}
-      <form ref={formRef} action={formAction} className="surface-panel rounded-2xl p-5 sm:p-6 space-y-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-            <Plus className="h-4 w-4" />
-          </span>
-          <div>
-            <h2 className="text-base font-bold text-foreground">Add Menu Item</h2>
-            <p className="text-xs text-muted">
-              Upload a photo, set an offer / cut price, add badges — updates QR menu immediately.
+  return (
+    <div className="space-y-5">
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        {kpiCards.map((card) => (
+          <div key={card.label} className="surface-card rounded-2xl p-4">
+            <p className={`text-[11px] font-semibold uppercase tracking-wider ${card.tone}`}>
+              {card.label}
+            </p>
+            <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">
+              {card.value}
             </p>
           </div>
+        ))}
+      </div>
+
+      {/* Collapsible Add Dish Panel */}
+      <div className="surface-panel rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+              <Plus className="h-4 w-4" />
+            </span>
+            <div>
+              <h2 className="text-sm font-bold text-foreground">Add Menu Item</h2>
+              <p className="text-xs text-muted">
+                Photos, offers/% OFF, badges, GST &amp; prep time update live on QR menu.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAddForm((prev) => !prev)}
+            className={showAddForm ? "btn-secondary !h-9 !px-3.5 !text-xs" : "btn-primary !h-9 !px-4 !text-xs"}
+          >
+            {showAddForm ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" />
+                <span>Hide Form</span>
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add New Dish</span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+              </>
+            )}
+          </button>
         </div>
 
-        {state?.message && (
-          <output
-            className={`block rounded-xl border px-4 py-2.5 text-sm font-medium ${
-              state.ok
-                ? "border-success/25 bg-success/10 text-success"
-                : "border-warning/30 bg-warning/10 text-foreground"
-            }`}
-          >
-            {state.message}
-          </output>
+        {showAddForm && (
+          <form ref={formRef} action={formAction} className="space-y-5 border-t border-border pt-4">
+            {state?.message && !state.ok && (
+              <output className={`block rounded-xl border px-4 py-2.5 text-sm font-medium ${feedbackClass(false)}`}>
+                {state.message}
+              </output>
+            )}
+
+            <MenuItemFormFields
+              key={formKey}
+              idPrefix="add"
+              categorySuggestions={categorySuggestions}
+              onPhotoBusyChange={setPhotoBusy}
+            />
+
+            <button
+              type="submit"
+              disabled={pending || photoBusy}
+              className="btn-primary h-11 w-full sm:w-auto sm:px-6"
+            >
+              {(pending || photoBusy) && <Loader2 className="h-4 w-4 animate-spin" />}
+              {!pending && !photoBusy && <Plus className="h-4 w-4" />}
+              {getSubmitLabel(photoBusy, pending, "Add to live menu")}
+            </button>
+          </form>
         )}
+      </div>
 
-        <MenuItemFormFields
-          key={formKey}
-          idPrefix="add"
-          categorySuggestions={categorySuggestions}
-          onPhotoBusyChange={setPhotoBusy}
-        />
+      {/* Global feedback banner */}
+      {toast && (
+        <output className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${feedbackClass(toast.ok)}`}>
+          <span>{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss notification"
+            className="text-current opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </output>
+      )}
 
-        <button
-          type="submit"
-          disabled={pending || photoBusy}
-          className="btn-primary h-11 w-full sm:w-auto sm:px-6"
-        >
-          {(pending || photoBusy) && <Loader2 className="h-4 w-4 animate-spin" />}
-          {!pending && !photoBusy && <Plus className="h-4 w-4" />}
-          {getSubmitLabel(photoBusy, pending, "Add to live menu")}
-        </button>
-      </form>
-
-      {/* Catalog List */}
-      <div className="surface-panel rounded-2xl p-5 sm:p-6 space-y-4">
+      {/* Pro Catalog Toolbar + Grid */}
+      <div className="surface-panel rounded-2xl p-4 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            {STATUS_TABS.map((tab) => {
-              const active = statusFilter === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.key)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? "bg-primary text-white"
-                      : "bg-background text-muted hover:text-foreground"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
+            {STATUS_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                  statusFilter === tab.key
+                    ? "bg-primary text-white"
+                    : "bg-background text-muted hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search dishes or categories..."
-              className="input-field !py-1.5 !pl-8 !text-xs"
-            />
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative flex-1 sm:w-52 sm:flex-none">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search dish, category, badge..."
+                className="input-field !py-1.5 !pl-8 !text-xs"
+              />
+            </div>
+
+            <select
+              value={sortBy}
+              aria-label="Sort menu items"
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+            >
+              {SORT_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              disabled={filtered.length === 0}
+              onClick={handleExportCsv}
+              className="btn-secondary !h-8 !px-3 !text-xs disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>CSV</span>
+            </button>
           </div>
         </div>
 
+        {/* Dietary filter + bulk actions row */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {DIETARY_TABS.map((dt) => (
+              <button
+                key={dt.key}
+                type="button"
+                onClick={() => setDietaryFilter(dt.key)}
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  dietaryFilter === dt.key
+                    ? "border-primary bg-primary-soft text-primary"
+                    : "border-border bg-surface text-muted hover:text-foreground"
+                }`}
+              >
+                {dt.label}
+              </button>
+            ))}
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 px-2 text-[11px] font-semibold text-primary hover:underline"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Reset
+              </button>
+            )}
+          </div>
+
+          {filtered.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Bulk ({filtered.length}):
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  runAction(() =>
+                    bulkSetMenuAvailabilityAction(
+                      filtered.map((i) => i.id),
+                      true,
+                    ),
+                  )
+                }
+                className="rounded-lg border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success hover:bg-success/20 disabled:opacity-50"
+              >
+                All Available
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  runAction(() =>
+                    bulkSetMenuAvailabilityAction(
+                      filtered.map((i) => i.id),
+                      false,
+                    ),
+                  )
+                }
+                className="rounded-lg border border-danger/25 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger hover:bg-danger/20 disabled:opacity-50"
+              >
+                All Sold out
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Category pills */}
         {categories.length > 2 && (
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
             {categories.map((cat) => (
@@ -280,123 +520,33 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
           </div>
         ) : (
           <div className="grid gap-3.5 sm:grid-cols-2">
-            {filtered.map((item) => {
-              const discount = computeDiscountInfo(
-                item.basePriceMinorUnits,
-                item.compareAtPriceMinorUnits,
-              );
-              return (
-                <div
-                  key={item.id}
-                  className="flex items-start gap-3.5 rounded-2xl border border-border bg-background/40 p-3.5 transition-colors hover:border-border-strong hover:bg-surface"
-                >
-                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-subtle">
-                    {item.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.imageUrl}
-                        alt={item.name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-muted/50">
-                        <ImageIcon className="h-5 w-5" />
-                      </div>
-                    )}
-                    {discount.hasDiscount && (
-                      <span className="absolute left-1 top-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
-                        {discount.discountPercent}% OFF
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <DietaryMark type={item.dietaryType} />
-                      <h3 className="truncate text-sm font-bold text-foreground">{item.name}</h3>
-                      {item.isFeatured && (
-                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Featured" />
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                      <span>{item.categoryName}</span>
-                      <span>·</span>
-                      <span className="inline-flex items-center gap-0.5 tabular-nums">
-                        <Clock className="h-3 w-3" />
-                        {item.prepTimeMinutes}m
-                      </span>
-                      {item.badgeLabel && (
-                        <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          <Tag className="h-2.5 w-2.5" />
-                          {item.badgeLabel}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-baseline gap-2 tabular-nums">
-                      <span className="text-sm font-extrabold text-foreground">
-                        {formatINR(item.basePriceMinorUnits).replace(".00", "")}
-                      </span>
-                      {discount.hasDiscount && item.compareAtPriceMinorUnits != null && (
-                        <span className="text-xs text-muted line-through">
-                          {formatINR(item.compareAtPriceMinorUnits).replace(".00", "")}
-                        </span>
-                      )}
-                      <span className="text-[11px] text-muted">
-                        GST {item.taxRateBasisPoints / 100}%
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        disabled={toggling}
-                        onClick={() =>
-                          startTransition(async () => {
-                            await toggleMenuItemAvailabilityAction(item.id, !item.isAvailable);
-                          })
-                        }
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                          item.isAvailable
-                            ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
-                            : "border-danger/25 bg-danger/10 text-danger hover:bg-danger/20"
-                        }`}
-                      >
-                        {item.isAvailable ? "Available" : "Sold out"}
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-label={`Edit ${item.name}`}
-                        onClick={() => {
-                          setEditMessage(null);
-                          setEditingItem(item);
-                        }}
-                        className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-surface px-2.5 text-[11px] font-semibold text-foreground hover:bg-surface-subtle transition-colors"
-                      >
-                        <Pencil className="h-3 w-3" />
-                        Edit
-                      </button>
-
-                      <button
-                        type="button"
-                        aria-label={`Delete ${item.name}`}
-                        disabled={toggling}
-                        onClick={() =>
-                          startTransition(async () => {
-                            await deleteMenuItemAction(item.id);
-                          })
-                        }
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted hover:border-danger/35 hover:text-danger transition-colors"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+            {filtered.map((item) => (
+              <MenuItemCard
+                key={item.id}
+                item={item}
+                busy={busy}
+                onToggleAvailable={(target) =>
+                  runAction(() =>
+                    toggleMenuItemAvailabilityAction(target.id, !target.isAvailable),
+                  )
+                }
+                onToggleFeatured={(target) =>
+                  runAction(() =>
+                    toggleMenuItemFeaturedAction(target.id, !target.isFeatured),
+                  )
+                }
+                onDuplicate={(target) =>
+                  runAction(() => duplicateMenuItemAction(target.id))
+                }
+                onEdit={(target) => {
+                  setEditMessage(null);
+                  setEditingItem(target);
+                }}
+                onDelete={(target) =>
+                  runAction(() => deleteMenuItemAction(target.id))
+                }
+              />
+            ))}
           </div>
         )}
       </div>

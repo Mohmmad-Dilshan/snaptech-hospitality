@@ -301,7 +301,136 @@ export async function toggleMenuItemAvailabilityAction(
   }
 
   revalidatePath("/dashboard/menu");
+  revalidatePath("/customer");
   return { ok: true, message: "Availability updated." };
+}
+
+export async function toggleMenuItemFeaturedAction(
+  itemId: string,
+  nextFeatured: boolean,
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("menu_items")
+    .update({ is_featured: nextFeatured })
+    .eq("id", itemId)
+    .eq("organization_id", ctx.organizationId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidatePath("/dashboard/menu");
+  revalidatePath("/customer");
+  return {
+    ok: true,
+    message: nextFeatured ? "Marked as Special / Featured." : "Removed from Specials.",
+  };
+}
+
+export async function duplicateMenuItemAction(
+  itemId: string,
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId || !ctx.outletId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const full = await supabase
+    .from("menu_items")
+    .select(
+      "category_id, name, description, image_url, base_price_minor_units, compare_at_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, badge_label, is_featured",
+    )
+    .eq("id", itemId)
+    .eq("organization_id", ctx.organizationId)
+    .maybeSingle();
+
+  let src: Record<string, unknown> | null = full.data;
+  let missingOfferCols = false;
+  if (full.error && isMissingOfferColumnError(full.error.message)) {
+    missingOfferCols = true;
+    const basic = await supabase
+      .from("menu_items")
+      .select(
+        "category_id, name, description, image_url, base_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, is_featured",
+      )
+      .eq("id", itemId)
+      .eq("organization_id", ctx.organizationId)
+      .maybeSingle();
+    src = basic.data;
+  }
+
+  if (!src) {
+    return { ok: false, message: "Dish not found." };
+  }
+
+  const copyName = `${String(src.name)} (Copy)`.slice(0, 100);
+  const insertRow: Record<string, unknown> = {
+    organization_id: ctx.organizationId,
+    outlet_id: ctx.outletId,
+    category_id: src.category_id,
+    name: copyName,
+    description: src.description ?? null,
+    image_url: src.image_url ?? null,
+    base_price_minor_units: src.base_price_minor_units,
+    tax_rate_basis_points: src.tax_rate_basis_points,
+    dietary_type: src.dietary_type,
+    prep_time_minutes: src.prep_time_minutes,
+    is_featured: src.is_featured,
+    is_available: true,
+  };
+  if (!missingOfferCols) {
+    insertRow.compare_at_price_minor_units = src.compare_at_price_minor_units ?? null;
+    insertRow.badge_label = src.badge_label ?? null;
+  }
+
+  const { error } = await supabase.from("menu_items").insert(insertRow);
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidatePath("/dashboard/menu");
+  revalidatePath("/dashboard");
+  revalidatePath("/customer");
+  return { ok: true, message: `Duplicated as "${copyName}". Tap Edit to customize.` };
+}
+
+export async function bulkSetMenuAvailabilityAction(
+  itemIds: readonly string[],
+  nextAvailable: boolean,
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+  const cleanIds = itemIds.filter((id) => typeof id === "string" && id.length > 0).slice(0, 200);
+  if (cleanIds.length === 0) {
+    return { ok: false, message: "No dishes selected." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("menu_items")
+    .update({ is_available: nextAvailable })
+    .in("id", cleanIds)
+    .eq("organization_id", ctx.organizationId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidatePath("/dashboard/menu");
+  revalidatePath("/customer");
+  return {
+    ok: true,
+    message: `Marked ${cleanIds.length} ${cleanIds.length === 1 ? "dish" : "dishes"} as ${nextAvailable ? "Available" : "Sold out"}.`,
+  };
 }
 
 export async function deleteMenuItemAction(
@@ -325,5 +454,6 @@ export async function deleteMenuItemAction(
 
   revalidatePath("/dashboard/menu");
   revalidatePath("/dashboard");
+  revalidatePath("/customer");
   return { ok: true, message: "Item deleted from menu." };
 }
