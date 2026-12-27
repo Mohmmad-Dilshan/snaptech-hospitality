@@ -5,7 +5,6 @@ import {
   FeatureFlagsPanel,
   type UpgradeRequestRow,
 } from "@/components/admin/feature-flags-panel";
-import { getServerEnv } from "@/config/env";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { getPlatformFeatureFlagsWithStatus } from "@/modules/features/flags";
 
@@ -17,16 +16,7 @@ function FeaturesContent() {
       activeHref="/admin/features"
     >
       {async () => {
-        const [{ flags, migrationReady }, serverEnv] = await Promise.all([
-          getPlatformFeatureFlagsWithStatus(),
-          Promise.resolve(getServerEnv()),
-        ]);
-
-        const razorpayConfigured = Boolean(
-          serverEnv.RAZORPAY_KEY_ID &&
-            serverEnv.RAZORPAY_KEY_SECRET &&
-            serverEnv.RAZORPAY_WEBHOOK_SECRET,
-        );
+        const { flags, migrationReady } = await getPlatformFeatureFlagsWithStatus();
 
         let upgradeRequests: UpgradeRequestRow[] = [];
         if (migrationReady) {
@@ -63,7 +53,6 @@ function FeaturesContent() {
           <FeatureFlagsPanel
             initialFlags={flags}
             migrationReady={migrationReady}
-            razorpayConfigured={razorpayConfigured}
             upgradeRequests={upgradeRequests}
           />
         );

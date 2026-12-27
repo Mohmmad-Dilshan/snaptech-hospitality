@@ -87,7 +87,7 @@ export default function QrPage({
     <DashboardShell
       sectionLabel="Catalog"
       title="QR Codes"
-      subtitle="Create printable table/room QR cards, rename, revoke, or delete anytime."
+      subtitle="Save print-ready poster PNGs, print single cards or A4 sheets, rename, revoke, or delete anytime."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/qr"
     >

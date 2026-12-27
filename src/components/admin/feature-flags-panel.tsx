@@ -37,7 +37,6 @@ export interface UpgradeRequestRow {
 interface FeatureFlagsPanelProps {
   readonly initialFlags: PlatformFeatureFlagMap;
   readonly migrationReady: boolean;
-  readonly razorpayConfigured: boolean;
   readonly upgradeRequests: readonly UpgradeRequestRow[];
 }
 
@@ -63,7 +62,6 @@ function formatPlanLabel(code: string): string {
 export function FeatureFlagsPanel({
   initialFlags,
   migrationReady,
-  razorpayConfigured,
   upgradeRequests,
 }: FeatureFlagsPanelProps) {
   const [flags, setFlags] = useState<PlatformFeatureFlagMap>(initialFlags);
@@ -227,9 +225,9 @@ export function FeatureFlagsPanel({
 
                 {item.key === "online_payments" && (
                   <p className="text-[11px] font-medium text-muted">
-                    Razorpay keys:{" "}
-                    <span className={razorpayConfigured ? "font-bold text-success" : "font-bold text-amber-700"}>
-                      {razorpayConfigured ? "Configured on server" : "Not added yet (env vars pending)"}
+                    Model:{" "}
+                    <span className="font-bold text-primary">
+                      BYO Client Razorpay — funds go straight to each client&apos;s bank
                     </span>
                   </p>
                 )}

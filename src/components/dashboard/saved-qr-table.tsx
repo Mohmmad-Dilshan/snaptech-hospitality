@@ -6,6 +6,7 @@ import {
   Check,
   Loader2,
   Pencil,
+  Printer,
   QrCode,
   RefreshCw,
   Search,
@@ -19,6 +20,11 @@ import {
   getQrTypeMeta,
   type QrArtifactView,
 } from "@/components/dashboard/qr-shared";
+import {
+  buildPrintableCard,
+  printStandeeCards,
+  type PrintableQrCard,
+} from "@/lib/qr/standee";
 import { WIFI_SECURITY_MODES, type WifiSecurityMode } from "@/lib/qr/wifi";
 import {
   deleteQrAction,
@@ -56,6 +62,7 @@ export function SavedQrTable({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftLabel, setDraftLabel] = useState("");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [printingSheet, setPrintingSheet] = useState(false);
   const [updating, startTransition] = useTransition();
 
   // QR Viewer Modal State
@@ -99,6 +106,65 @@ export function SavedQrTable({
       setFeedback({ ok: res.ok, text: res.message });
       if (res.ok) setEditingId(null);
     });
+  };
+
+  const handlePrintActiveSheet = async () => {
+    const activeRows = filtered.filter((r) => r.status === "active");
+    if (activeRows.length === 0) {
+      setFeedback({ ok: false, text: "No active QR codes in this view to print." });
+      return;
+    }
+
+    setPrintingSheet(true);
+    setFeedback(null);
+    try {
+      const results = await Promise.all(
+        activeRows.map(async (row) => {
+          const res = await fetch(`/api/qr/${row.id}`, { cache: "no-store" });
+          const data = (await res.json()) as {
+            missingToken?: boolean;
+            qr?: QrArtifactView;
+          };
+          if (!res.ok || data.missingToken || !data.qr) return null;
+          const meta = getQrTypeMeta(data.qr.resourceType);
+          return buildPrintableCard(data.qr, meta.tagline, businessName);
+        }),
+      );
+
+      const printable: PrintableQrCard[] = results.filter(
+        (card): card is PrintableQrCard => card !== null,
+      );
+      const skipped = activeRows.length - printable.length;
+
+      if (printable.length === 0) {
+        setFeedback({
+          ok: false,
+          text: "No saved QR tokens found yet — open a QR card and tap Regenerate once.",
+        });
+        return;
+      }
+
+      const opened = printStandeeCards(printable);
+      if (!opened) {
+        setFeedback({
+          ok: false,
+          text: "Pop-up blocked — allow pop-ups in your browser to open the A4 print sheet.",
+        });
+        return;
+      }
+
+      setFeedback({
+        ok: true,
+        text:
+          skipped > 0
+            ? `Opened A4 print sheet with ${printable.length} cards (${skipped} older QR skipped — regenerate to include).`
+            : `Opened A4 print sheet with ${printable.length} ready-to-cut QR cards.`,
+      });
+    } catch {
+      setFeedback({ ok: false, text: "Could not prepare print sheet. Try again." });
+    } finally {
+      setPrintingSheet(false);
+    }
   };
 
   const openQrViewer = async (row: SavedQrRow) => {
@@ -254,14 +320,29 @@ export function SavedQrTable({
             })}
           </div>
 
-          <div className="relative w-full sm:w-56">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search QR codes..."
-              className="input-field !py-1.5 !pl-8 !text-xs"
-            />
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative flex-1 sm:w-56">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search QR codes..."
+                className="input-field !py-1.5 !pl-8 !text-xs"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={printingSheet || counts.active === 0}
+              onClick={() => void handlePrintActiveSheet()}
+              className="btn-secondary !h-9 shrink-0 !px-3 !text-xs disabled:opacity-50"
+            >
+              {printingSheet ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Printer className="h-3.5 w-3.5" />
+              )}
+              <span>{printingSheet ? "Preparing..." : "Print Sheet"}</span>
+            </button>
           </div>
         </div>
 
@@ -480,7 +561,7 @@ export function SavedQrTable({
                   </p>
                 )}
                 <QrDetailsPanel artifact={viewedQr} />
-                <QrActionButtons artifact={viewedQr} />
+                <QrActionButtons artifact={viewedQr} businessName={businessName} />
               </div>
             )}
 

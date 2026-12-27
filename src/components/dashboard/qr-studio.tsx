@@ -375,7 +375,7 @@ export function QrStudio({
 
                 {!result.persisted && (
                   <p className="text-xs text-muted">
-                    Preview mode — connect Supabase to save this QR code.
+                    Could not persist to database yet — check your workspace connection.
                   </p>
                 )}
               </div>
@@ -384,6 +384,7 @@ export function QrStudio({
             <div className="mt-6 border-t border-border pt-4">
               <QrActionButtons
                 artifact={result.qr}
+                businessName={businessName}
                 columnsClass="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
               />
             </div>

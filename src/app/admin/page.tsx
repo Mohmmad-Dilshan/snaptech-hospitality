@@ -191,11 +191,11 @@ function AdminOverviewContent() {
           .filter((o) => o.status === "active")
           .reduce((sum, o) => sum + (PLAN_PRICE_MAP.get(o.plan_code ?? "free") ?? 0), 0);
 
-        const razorpayReady = Boolean(
-          serverEnv.RAZORPAY_KEY_ID &&
-            serverEnv.RAZORPAY_KEY_SECRET &&
-            serverEnv.RAZORPAY_WEBHOOK_SECRET,
-        );
+        const payTableRes = await admin
+          .from("organization_payment_configs")
+          .select("organization_id", { count: "exact", head: true });
+        const migration0013Ready = !payTableRes.error;
+        const connectedGateways = payTableRes.count ?? 0;
 
         const readiness = [
           { label: "Supabase Database", ready: isSupabaseConfigured(), note: "Connected" },
@@ -205,14 +205,19 @@ function AdminOverviewContent() {
             note: flagSnapshot.migrationReady ? "Applied" : "Run in SQL Editor",
           },
           {
+            label: "Migration 0013 (Client Razorpay)",
+            ready: migration0013Ready,
+            note: migration0013Ready ? `${connectedGateways} connected` : "Run in SQL Editor",
+          },
+          {
             label: "Cloudinary Media Uploads",
             ready: isCloudinaryConfigured(),
             note: isCloudinaryConfigured() ? "Ready" : "Env vars pending",
           },
           {
-            label: "Razorpay Online Payments",
-            ready: razorpayReady,
-            note: razorpayReady ? "Ready" : "Optional (keys pending)",
+            label: "QR Encryption Key",
+            ready: Boolean(serverEnv.QR_TOKEN_SECRET || serverEnv.SUPABASE_SERVICE_ROLE_KEY),
+            note: "AES-256-GCM",
           },
         ];
 
