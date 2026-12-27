@@ -13,9 +13,7 @@ function getAudioContext(): AudioContext | null {
     (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtor) return null;
 
-  if (!sharedAudioCtx) {
-    sharedAudioCtx = new AudioCtor();
-  }
+  sharedAudioCtx ??= new AudioCtor();
   return sharedAudioCtx;
 }
 
