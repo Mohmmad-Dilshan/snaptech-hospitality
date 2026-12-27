@@ -18,6 +18,7 @@ const LABELS = {
   all: ["All", "सभी"],
   add: ["Add", "जोड़ें"],
   noMatches: ["No matching menu items found.", "कोई मैचिंग डिश नहीं मिली।"],
+  menuComingSoon: ["Menu is being updated — check back in a moment!", "मेनू अभी अपडेट हो रहा है — थोड़ी देर में फिर देखें!"],
   clearFilters: ["Clear filters", "फ़िल्टर हटाएं"],
   yourOrder: ["Your Order", "आपका ऑर्डर"],
   clearCart: ["Clear", "खाली करें"],

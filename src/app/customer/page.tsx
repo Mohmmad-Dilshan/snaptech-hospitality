@@ -1,15 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { MapPin, QrCode, Tag, UtensilsCrossed } from "lucide-react";
+import { MapPin, QrCode, Sparkles, Tag, UtensilsCrossed } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { hashQrToken } from "@/lib/qr/token";
 import { isSupabaseConfigured } from "@/config/env";
+import { buildOptimizedCloudinaryUrl } from "@/lib/storage/cloudinary-url";
 import { computeDiscountInfo } from "@/modules/menu/offers";
 import {
   CustomerMenuCart,
   type PublicMenuItem,
 } from "@/components/customer/customer-menu-cart";
+import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
+import { resolveVenueSocialLinks } from "@/lib/social/links";
 
 type RawCustomerMenuRow = {
   id: string;
@@ -154,8 +157,7 @@ async function CustomerQrContent({
     qr.resource_type === "room" ||
     qr.resource_type === "reception";
 
-  let onlinePaymentsEnabled = false;
-  const [flagRes, orgPayRes, cfgRes] = await Promise.all([
+  const [flagRes, orgPayRes, cfgRes, brandingRes] = await Promise.all([
     admin
       .from("platform_feature_flags")
       .select("is_enabled")
@@ -171,46 +173,110 @@ async function CustomerQrContent({
       .select("is_configured")
       .eq("organization_id", qr.organization_id)
       .maybeSingle(),
+    admin
+      .from("business_profiles")
+      .select(
+        "banner_url, logo_url, promo_banner_text, instagram_url, whatsapp_number, maps_url, facebook_url",
+      )
+      .eq("organization_id", qr.organization_id)
+      .maybeSingle(),
   ]);
-  onlinePaymentsEnabled = Boolean(
+  const onlinePaymentsEnabled = Boolean(
     flagRes.data?.is_enabled &&
       orgPayRes.data?.online_payments_enabled &&
       !cfgRes.error &&
       cfgRes.data?.is_configured,
   );
 
+  const branding = brandingRes.error ? null : brandingRes.data;
+  const bannerUrl = branding?.banner_url
+    ? buildOptimizedCloudinaryUrl(branding.banner_url)
+    : null;
+  const logoUrl = branding?.logo_url
+    ? buildOptimizedCloudinaryUrl(branding.logo_url)
+    : null;
+  const promoText = branding?.promo_banner_text?.trim() || null;
+  const socialLinks = {
+    instagramUrl: branding?.instagram_url ?? null,
+    whatsappNumber: branding?.whatsapp_number ?? null,
+    mapsUrl: branding?.maps_url ?? null,
+    facebookUrl: branding?.facebook_url ?? null,
+  };
+  const hasSocialLinks = resolveVenueSocialLinks(socialLinks).length > 0;
+
   return (
     <div className="w-full max-w-xl space-y-4">
       <header className="overflow-hidden rounded-3xl border border-border bg-surface shadow-xs">
-        <div className="bg-admin-bg px-5 py-5 text-white">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                <UtensilsCrossed className="h-3 w-3" />
-                {qr.label}
-              </div>
-              <h1 className="mt-2 truncate text-2xl font-extrabold tracking-tight">
-                {orgName ?? "Digital Menu"}
-              </h1>
-              {outletName && (
-                <p className="mt-1 flex items-center gap-1 text-xs text-white/65">
-                  <MapPin className="h-3 w-3 shrink-0" />
-                  {outletName}
-                </p>
+        <div
+          className={`relative flex flex-col justify-end overflow-hidden bg-gradient-to-br from-[#0f3d2e] via-[#122620] to-[#1a1f1d] px-5 text-white ${
+            bannerUrl ? "min-h-44 pb-5 pt-16 sm:min-h-52" : "py-5"
+          }`}
+        >
+          {bannerUrl && (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={bannerUrl}
+                alt={`${orgName ?? "Venue"} cover banner`}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
+            </>
+          )}
+
+          <div className="relative z-10 flex items-end justify-between gap-3">
+            <div className="flex min-w-0 items-end gap-3">
+              {logoUrl && (
+                <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl border-2 border-white/85 bg-white shadow-md">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={logoUrl}
+                    alt={`${orgName ?? "Venue"} logo`}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
               )}
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200 backdrop-blur-xs">
+                  <UtensilsCrossed className="h-3 w-3" />
+                  <span>{qr.label}</span>
+                </div>
+                <h1 className="mt-1.5 truncate text-2xl font-extrabold tracking-tight drop-shadow-xs">
+                  {orgName ?? "Digital Menu"}
+                </h1>
+                {outletName && (
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-white/80">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    <span>{outletName}</span>
+                  </p>
+                )}
+              </div>
             </div>
-            <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white/80">
+            <span className="shrink-0 rounded-full border border-white/25 bg-black/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white/90 backdrop-blur-xs">
               Live Menu
             </span>
           </div>
         </div>
+
+        {promoText && (
+          <div className="flex items-center gap-2 border-b border-primary/15 bg-primary-soft px-5 py-2.5 text-xs font-bold text-primary">
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span>{promoText}</span>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-2 bg-background/50 px-5 py-2.5 text-[11px] font-medium text-muted">
-          <span>{items.length} dishes available</span>
-          {offerCount > 0 ? (
-            <span className="inline-flex items-center gap-1 font-bold text-success">
-              <Tag className="h-3 w-3" />
-              {offerCount} {offerCount === 1 ? "offer" : "offers"} live today
-            </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{items.length} dishes available</span>
+            {offerCount > 0 && (
+              <span className="inline-flex items-center gap-1 font-bold text-success">
+                <Tag className="h-3 w-3" />
+                {offerCount} {offerCount === 1 ? "offer" : "offers"} live today
+              </span>
+            )}
+          </div>
+          {hasSocialLinks ? (
+            <VenueSocialIcons links={socialLinks} size="sm" />
           ) : (
             <span>No login needed</span>
           )}
@@ -247,7 +313,15 @@ export default function CustomerPage({
         </Suspense>
       </main>
       <footer className="pb-6 text-center text-[11px] text-muted">
-        Powered by <span className="font-semibold text-foreground">{APP_CONFIG.brand}</span>
+        Powered by{" "}
+        <a
+          href="https://snaptech.digital"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-foreground underline-offset-2 transition-colors hover:text-primary hover:underline"
+        >
+          {APP_CONFIG.brand}
+        </a>
       </footer>
     </div>
   );
