@@ -44,7 +44,7 @@ export const getAuthenticatedContext = cache(
       return null;
     }
 
-    const { data: membership } = await supabase
+    let { data: membership } = await supabase
       .from("organization_members")
       .select(
         "organization_id, role_key, organizations(name, outlets(id, name, is_active, created_at))",
@@ -53,6 +53,23 @@ export const getAuthenticatedContext = cache(
       .eq("is_active", true)
       .limit(1)
       .maybeSingle();
+
+    if (!membership) {
+      const { claimPendingStaffInvites } = await import("@/modules/staff/claim-invite");
+      const linked = await claimPendingStaffInvites(user.id, user.email);
+      if (linked) {
+        const retry = await supabase
+          .from("organization_members")
+          .select(
+            "organization_id, role_key, organizations(name, outlets(id, name, is_active, created_at))",
+          )
+          .eq("user_id", user.id)
+          .eq("is_active", true)
+          .limit(1)
+          .maybeSingle();
+        membership = retry.data;
+      }
+    }
 
     const orgRel = membership?.organizations as NestedOrg | NestedOrg[] | null | undefined;
     const orgObj = Array.isArray(orgRel) ? orgRel[0] : orgRel;

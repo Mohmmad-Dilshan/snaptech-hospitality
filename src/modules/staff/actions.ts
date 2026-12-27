@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
+import { resolveLiveOriginFromHeaders } from "@/lib/url/request-origin";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import { getPlatformFeatureFlags } from "@/modules/features/flags";
 
@@ -41,6 +43,46 @@ async function authorizeStaffManager() {
   return { ok: true as const, ctx };
 }
 
+async function dispatchInviteEmail(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  email: string,
+  displayName: string,
+): Promise<{ sent: boolean; note: string }> {
+  const origin = resolveLiveOriginFromHeaders(await headers());
+  const { error } = await admin.auth.admin.inviteUserByEmail(email, {
+    redirectTo: `${origin}/login`,
+    data: { full_name: displayName },
+  });
+  return error ? { sent: false, note: error.message } : { sent: true, note: "" };
+}
+
+function formatInviteResult(params: {
+  displayName: string;
+  email: string;
+  roleKey: string;
+  status: string;
+  emailSent: boolean;
+  emailNote: string;
+}): StaffActionResult {
+  const { displayName, email, roleKey, status, emailSent, emailNote } = params;
+  if (status === "active") {
+    return {
+      ok: true,
+      message: `${displayName} already has an account and was added to your team immediately as ${roleKey}.`,
+    };
+  }
+  if (emailSent) {
+    return {
+      ok: true,
+      message: `Invite email sent to ${email}! Once they click the link and set a password, they join automatically as ${roleKey}.`,
+    };
+  }
+  return {
+    ok: true,
+    message: `Invite saved for ${displayName} (${roleKey}). Email could not be sent right now (${emailNote || "configure custom SMTP in Supabase"}). They can sign up directly on /register with ${email} and will join your team automatically.`,
+  };
+}
+
 export async function inviteStaffAction(formData: FormData): Promise<StaffActionResult> {
   const auth = await authorizeStaffManager();
   if (!auth.ok) return auth;
@@ -58,7 +100,8 @@ export async function inviteStaffAction(formData: FormData): Promise<StaffAction
   }
 
   const supabase = await createSupabaseServerClient();
-  const { data: existingProfile } = await createSupabaseAdminClient()
+  const admin = createSupabaseAdminClient();
+  const { data: existingProfile } = await admin
     .from("user_profiles")
     .select("id")
     .eq("email", email)
@@ -66,7 +109,6 @@ export async function inviteStaffAction(formData: FormData): Promise<StaffAction
 
   let status = "invited";
   if (existingProfile?.id) {
-    const admin = createSupabaseAdminClient();
     const { error: memberError } = await admin.from("organization_members").upsert(
       {
         organization_id: auth.ctx.organizationId,
@@ -101,23 +143,29 @@ export async function inviteStaffAction(formData: FormData): Promise<StaffAction
     };
   }
 
+  const emailStatus =
+    status === "invited"
+      ? await dispatchInviteEmail(admin, email, displayName)
+      : { sent: false, note: "" };
+
   await supabase.from("audit_logs").insert({
     organization_id: auth.ctx.organizationId,
     outlet_id: auth.ctx.outletId,
     actor_user_id: auth.ctx.userId,
     action: "staff.invited",
     entity_type: "staff_profile",
-    metadata: { email, role_key: roleKey, status },
+    metadata: { email, role_key: roleKey, status, email_sent: emailStatus.sent },
   });
 
   revalidatePath("/dashboard/staff");
-  return {
-    ok: true,
-    message:
-      status === "active"
-        ? `${displayName} already has an account and was added to your team immediately.`
-        : `Invite saved for ${displayName}. They will appear active once they sign up with ${email}.`,
-  };
+  return formatInviteResult({
+    displayName,
+    email,
+    roleKey,
+    status,
+    emailSent: emailStatus.sent,
+    emailNote: emailStatus.note,
+  });
 }
 
 export async function updateMemberRoleAction(
