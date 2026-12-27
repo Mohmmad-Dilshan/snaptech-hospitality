@@ -139,6 +139,30 @@ function statusPillClass(status: string): string {
   return "border-success/25 bg-success/10 text-success";
 }
 
+function buildSetupChecklist(data: OrgDetailData) {
+  const hasSocial = Boolean(
+    data.branding.instagramUrl ||
+      data.branding.whatsappNumber ||
+      data.branding.mapsUrl ||
+      data.branding.facebookUrl,
+  );
+  return [
+    { label: "Cover Banner", ready: Boolean(data.branding.bannerUrl) },
+    { label: "Venue Logo", ready: Boolean(data.branding.logoUrl) },
+    { label: "Promo Strip", ready: Boolean(data.branding.promoBannerText) },
+    { label: "Social Icons", ready: hasSocial },
+    { label: "Live Dishes", ready: data.stats.activeDishes > 0 },
+    { label: "Active QRs", ready: data.stats.activeQrs > 0 },
+    { label: "BYO Razorpay", ready: data.gatewayConnected },
+  ];
+}
+
+function getFeedbackBannerClass(ok: boolean): string {
+  return ok
+    ? "border-success/25 bg-success/10 text-success"
+    : "border-danger/25 bg-danger/10 text-danger";
+}
+
 export function OrganizationDetailView({
   initialData,
 }: Readonly<{ initialData: OrgDetailData }>) {
@@ -149,22 +173,7 @@ export function OrganizationDetailView({
   const [pending, startTransition] = useTransition();
 
   const isSuspended = data.status === "suspended";
-  const hasSocial = Boolean(
-    data.branding.instagramUrl ||
-      data.branding.whatsappNumber ||
-      data.branding.mapsUrl ||
-      data.branding.facebookUrl,
-  );
-
-  const setupChecklist = [
-    { label: "Cover Banner", ready: Boolean(data.branding.bannerUrl) },
-    { label: "Venue Logo", ready: Boolean(data.branding.logoUrl) },
-    { label: "Promo Strip", ready: Boolean(data.branding.promoBannerText) },
-    { label: "Social Icons", ready: hasSocial },
-    { label: "Live Dishes", ready: data.stats.activeDishes > 0 },
-    { label: "Active QRs", ready: data.stats.activeQrs > 0 },
-    { label: "BYO Razorpay", ready: data.gatewayConnected },
-  ];
+  const setupChecklist = buildSetupChecklist(data);
 
   const handleCopyId = async () => {
     try {
@@ -222,11 +231,7 @@ export function OrganizationDetailView({
 
       {feedbackMsg && (
         <output
-          className={`block rounded-xl border px-3.5 py-2 text-xs font-semibold ${
-            feedbackMsg.ok
-              ? "border-success/25 bg-success/10 text-success"
-              : "border-danger/25 bg-danger/10 text-danger"
-          }`}
+          className={`block rounded-xl border px-3.5 py-2 text-xs font-semibold ${getFeedbackBannerClass(feedbackMsg.ok)}`}
         >
           {feedbackMsg.text}
         </output>
