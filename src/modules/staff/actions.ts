@@ -7,6 +7,7 @@ import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { resolveLiveOriginFromHeaders } from "@/lib/url/request-origin";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import { getPlatformFeatureFlags } from "@/modules/features/flags";
+import { checkOrgQuotaLimit } from "@/modules/subscriptions/plans";
 
 export interface StaffActionResult {
   ok: boolean;
@@ -97,6 +98,15 @@ export async function inviteStaffAction(formData: FormData): Promise<StaffAction
   }
   if (!ASSIGNABLE_ROLES.has(roleKey)) {
     return { ok: false, message: "Choose a valid staff role." };
+  }
+
+  const orgId = auth.ctx.organizationId;
+  if (!orgId) {
+    return { ok: false, message: "Workspace not found." };
+  }
+  const quota = await checkOrgQuotaLimit(orgId, "staff");
+  if (!quota.allowed) {
+    return { ok: false, message: quota.message ?? "Plan staff limit reached." };
   }
 
   const supabase = await createSupabaseServerClient();

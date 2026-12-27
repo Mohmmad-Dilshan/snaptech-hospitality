@@ -8,11 +8,13 @@ import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import { getPlatformFeatureFlags } from "@/modules/features/flags";
+import { getEffectivePlans } from "@/modules/subscriptions/plans";
 
 async function SubscriptionContent() {
-  const [ctx, flags] = await Promise.all([
+  const [ctx, flags, plans] = await Promise.all([
     getAuthenticatedContext(),
     getPlatformFeatureFlags(),
+    getEffectivePlans({ onlyActive: true }),
   ]);
 
   let currentPlanCode = "free";
@@ -57,6 +59,7 @@ async function SubscriptionContent() {
       upgradesEnabled={flags.plan_upgrades}
       canRequest={canRequest}
       latestRequest={latestRequest}
+      plans={plans}
     />
   );
 }

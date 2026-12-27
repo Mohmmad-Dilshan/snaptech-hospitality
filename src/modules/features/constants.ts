@@ -3,6 +3,7 @@ export const PLATFORM_FEATURE_KEYS = [
   "venue_settings",
   "online_payments",
   "plan_upgrades",
+  "enforce_plan_limits",
 ] as const;
 
 export type PlatformFeatureKey = (typeof PLATFORM_FEATURE_KEYS)[number];
@@ -22,6 +23,7 @@ export const DEFAULT_FEATURE_FLAGS: PlatformFeatureFlagMap = {
   venue_settings: false,
   online_payments: false,
   plan_upgrades: false,
+  enforce_plan_limits: false,
 };
 
 export const PLATFORM_FEATURE_META: readonly {
@@ -53,6 +55,12 @@ export const PLATFORM_FEATURE_META: readonly {
     label: "Self-Service Plan Upgrades",
     description: "Lets businesses submit plan upgrade requests for Master Admin approval.",
     area: "/dashboard/subscription",
+  },
+  {
+    key: "enforce_plan_limits",
+    label: "Enforce Plan Limits (Server-Side)",
+    description: "When ON, blocks creating QR codes or inviting staff above each business's assigned plan quota. Keep OFF during free trials/demos.",
+    area: "/admin/plans",
   },
 ];
 

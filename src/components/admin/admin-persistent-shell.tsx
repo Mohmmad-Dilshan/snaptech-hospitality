@@ -32,6 +32,11 @@ const ROUTE_META_MAP: Record<string, AdminRouteMeta> = {
     subtitle: "View all registered users, their linked businesses, and Master Admin access.",
     activeHref: "/admin/users",
   },
+  "/admin/plans": {
+    title: "Plans & Pricing",
+    subtitle: "Edit plan prices, quotas, included modules, and server-side limit enforcement live.",
+    activeHref: "/admin/plans",
+  },
   "/admin/features": {
     title: "Feature Controls",
     subtitle: "Master ON/OFF switches for optional SaaS modules and plan upgrade approvals.",

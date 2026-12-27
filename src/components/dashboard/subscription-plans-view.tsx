@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Clock, Lock, Sparkles } from "lucide-react";
 import { formatINR } from "@/lib/money";
 import { requestPlanUpgradeAction } from "@/modules/subscriptions/actions";
-import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
+import type { PlanEntitlements } from "@/modules/subscriptions/entitlements";
 
 export interface LatestUpgradeRequest {
   requestedPlanCode: string;
@@ -17,11 +17,13 @@ export function SubscriptionPlansView({
   upgradesEnabled,
   canRequest,
   latestRequest,
+  plans,
 }: Readonly<{
   currentPlanCode: string;
   upgradesEnabled: boolean;
   canRequest: boolean;
   latestRequest: LatestUpgradeRequest | null;
+  plans: readonly PlanEntitlements[];
 }>) {
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -104,7 +106,7 @@ export function SubscriptionPlansView({
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {DEFAULT_PLAN_DEFINITIONS.map((plan) => {
+        {plans.map((plan) => {
           const featured = plan.code === "professional";
           const isCurrent = plan.code === currentPlanCode;
           const busy = pending && pendingCode === plan.code;
@@ -147,6 +149,10 @@ export function SubscriptionPlansView({
                   <li className="flex items-center gap-2">
                     <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
                     Up to {plan.maxQrCodes} QR codes
+                  </li>
+                  <li className="flex items-center gap-2">
+                    <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
+                    {plan.modules.length} modules included
                   </li>
                 </ul>
               </div>
