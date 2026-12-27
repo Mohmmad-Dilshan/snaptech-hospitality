@@ -5,11 +5,12 @@ import {
   type VenueSocialLinks,
 } from "@/lib/social/links";
 
-const TONE_MAP = {
-  instagram: "hover:border-pink-300 hover:bg-pink-50 hover:text-pink-600",
-  whatsapp: "hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600",
-  maps: "hover:border-sky-300 hover:bg-sky-50 hover:text-sky-600",
-  facebook: "hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600",
+const BRAND_STYLE_MAP = {
+  instagram:
+    "bg-gradient-to-tr from-[#f58529] via-[#dd2a7b] to-[#8134af] text-white border-transparent",
+  whatsapp: "bg-[#25D366] text-white border-transparent",
+  maps: "bg-[#EA4335] text-white border-transparent",
+  facebook: "bg-[#1877F2] text-white border-transparent",
 } as const;
 
 function SocialIconGlyph({
@@ -19,15 +20,15 @@ function SocialIconGlyph({
   kind: ResolvedSocialLink["key"];
   className: string;
 }>) {
-  if (kind === "whatsapp") return <MessageCircle className={className} />;
-  if (kind === "maps") return <MapPin className={className} />;
+  if (kind === "whatsapp") return <MessageCircle className={className} strokeWidth={2.2} />;
+  if (kind === "maps") return <MapPin className={className} strokeWidth={2.3} />;
   if (kind === "instagram") {
     return (
       <svg
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="2.1"
         strokeLinecap="round"
         strokeLinejoin="round"
         className={className}
@@ -42,15 +43,11 @@ function SocialIconGlyph({
   return (
     <svg
       viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      fill="currentColor"
       className={className}
       aria-hidden="true"
     >
-      <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+      <path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z" />
     </svg>
   );
 }
@@ -65,11 +62,11 @@ export function VenueSocialIcons({
   const items = resolveVenueSocialLinks(links);
   if (items.length === 0) return null;
 
-  const boxClass = size === "sm" ? "h-7 w-7" : "h-8 w-8";
-  const iconClass = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4";
+  const boxClass = size === "sm" ? "h-8 w-8" : "h-9 w-9";
+  const iconClass = size === "sm" ? "h-4 w-4" : "h-4.5 w-4.5";
 
   return (
-    <div className="flex items-center gap-1.5" aria-label="Venue social links">
+    <div className="flex items-center gap-2" aria-label="Venue social links">
       {items.map((item) => (
         <a
           key={item.key}
@@ -78,7 +75,7 @@ export function VenueSocialIcons({
           rel="noreferrer"
           title={item.label}
           aria-label={item.label}
-          className={`inline-flex ${boxClass} shrink-0 items-center justify-center rounded-full border border-border bg-surface text-foreground/75 shadow-2xs transition-colors ${TONE_MAP[item.key]}`}
+          className={`inline-flex ${boxClass} shrink-0 items-center justify-center rounded-full border shadow-sm transition-transform hover:scale-105 active:scale-95 ${BRAND_STYLE_MAP[item.key]}`}
         >
           <SocialIconGlyph kind={item.key} className={iconClass} />
         </a>

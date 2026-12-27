@@ -417,11 +417,8 @@ export function CustomerMenuCart({
 
   return (
     <div className="space-y-4 pb-32">
-      {/* Compact language switch + optional quick service bar */}
-      <div className="space-y-3">
-        {langToggle}
-        {showQuickService && <QuickServiceBar token={token} lang={lang} />}
-      </div>
+      {/* Optional quick service bar */}
+      {showQuickService && <QuickServiceBar token={token} lang={lang} />}
 
       {/* Return-to-active-order banner */}
       {savedOrderNo && (
@@ -550,7 +547,17 @@ export function CustomerMenuCart({
             }`}
           >
             <DietaryMark type="veg" />
-            {copy.veg}
+            <span>{copy.veg}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setLang((prev) => (prev === "en" ? "hi" : "en"))}
+            aria-label={lang === "en" ? "Switch menu to Hindi" : "Switch menu to English"}
+            title={lang === "en" ? "हिंदी में देखें" : "Switch to English"}
+            className="inline-flex h-[42px] shrink-0 items-center gap-1 rounded-xl border border-border bg-surface px-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+          >
+            <Globe className="h-3.5 w-3.5 text-primary" />
+            <span>{lang === "en" ? "हिं" : "EN"}</span>
           </button>
         </div>
 
