@@ -10,6 +10,7 @@ import {
   generateSecureQrArtifact,
   resolveLiveBaseUrl,
 } from "@/modules/qr/service";
+import { checkOrgQuotaLimit } from "@/modules/subscriptions/plans";
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -45,6 +46,19 @@ export async function POST(request: Request) {
         },
       },
       { status: 401 },
+    );
+  }
+
+  const quota = await checkOrgQuotaLimit(ctx.organizationId, "qr_codes");
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: {
+          code: "PLAN_LIMIT_REACHED",
+          message: quota.message ?? "Plan QR code limit reached.",
+        },
+      },
+      { status: 403 },
     );
   }
 

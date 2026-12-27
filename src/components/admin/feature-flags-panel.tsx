@@ -47,6 +47,7 @@ const FEATURE_ICONS: Record<PlatformFeatureKey, typeof Users> = {
   venue_settings: Settings2,
   online_payments: CreditCard,
   plan_upgrades: Sparkles,
+  enforce_plan_limits: ShieldCheck,
 };
 
 function getRequestBadgeClass(status: string): string {

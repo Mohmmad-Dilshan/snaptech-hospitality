@@ -25,7 +25,7 @@ import {
   PLATFORM_FEATURE_META,
   getPlatformFeatureFlagsWithStatus,
 } from "@/modules/features/flags";
-import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
+import { getEffectivePlans } from "@/modules/subscriptions/plans";
 
 type OverviewOrgRow = {
   id: string;
@@ -36,10 +36,6 @@ type OverviewOrgRow = {
   plan_code?: string | null;
   online_payments_enabled?: boolean | null;
 };
-
-const PLAN_PRICE_MAP = new Map(
-  DEFAULT_PLAN_DEFINITIONS.map((p) => [p.code, p.monthlyPriceMinorUnits]),
-);
 
 function countMap(values: string[]): Array<[string, number]> {
   const counts = new Map<string, number>();
@@ -136,6 +132,7 @@ async function AdminOverviewBody() {
           recentLogsRes,
           upgradesRes,
           payTableRes,
+          effectivePlans,
         ] = await Promise.all([
           admin.from("organizations").select("id", { count: "exact", head: true }),
           admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "active"),
@@ -161,6 +158,7 @@ async function AdminOverviewBody() {
           admin
             .from("organization_payment_configs")
             .select("organization_id", { count: "exact", head: true }),
+          getEffectivePlans(),
         ]);
 
         let allOrgs: OverviewOrgRow[] = (orgsFullRes.data ?? []) as OverviewOrgRow[];
@@ -183,9 +181,12 @@ async function AdminOverviewBody() {
         const onlinePayCount = allOrgs.filter((o) => Boolean(o.online_payments_enabled)).length;
         const enabledFlagsCount = Object.values(flagSnapshot.flags).filter(Boolean).length;
 
+        const livePriceMap = new Map(
+          effectivePlans.map((p) => [p.code, p.monthlyPriceMinorUnits]),
+        );
         const estimatedMrrMinor = allOrgs
           .filter((o) => o.status === "active")
-          .reduce((sum, o) => sum + (PLAN_PRICE_MAP.get(o.plan_code ?? "free") ?? 0), 0);
+          .reduce((sum, o) => sum + (livePriceMap.get(o.plan_code ?? "free") ?? 0), 0);
 
         const migration0013Ready = !payTableRes.error;
         const connectedGateways = payTableRes.count ?? 0;
@@ -499,10 +500,20 @@ async function AdminOverviewBody() {
             </div>
 
             <section className="surface-panel rounded-2xl p-5 sm:p-6">
-              <h2 className="text-base font-bold text-foreground">Subscription Plan Tiers</h2>
-              <p className="mt-0.5 text-xs text-muted">
-                Standard quotas enforced server-side across all tenant workspaces.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-foreground">Subscription Plan Tiers</h2>
+                  <p className="mt-0.5 text-xs text-muted">
+                    Live plans &amp; quotas controlled from Master Admin.
+                  </p>
+                </div>
+                <Link
+                  href="/admin/plans"
+                  className="btn-secondary !h-8 !px-3 !text-xs"
+                >
+                  Edit Plans &amp; Prices →
+                </Link>
+              </div>
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="border-b border-border text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -515,9 +526,16 @@ async function AdminOverviewBody() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border tabular-nums">
-                    {DEFAULT_PLAN_DEFINITIONS.map((plan) => (
+                    {effectivePlans.map((plan) => (
                       <tr key={plan.code} className="transition-colors hover:bg-background/60">
-                        <td className="py-3 pr-4 font-bold text-foreground">{plan.name}</td>
+                        <td className="py-3 pr-4 font-bold text-foreground">
+                          {plan.name}{" "}
+                          {!plan.isActive && (
+                            <span className="ml-1 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-semibold text-muted">
+                              Hidden
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3 pr-4 font-medium text-foreground">
                           {formatINR(plan.monthlyPriceMinorUnits)}
                         </td>
