@@ -64,8 +64,21 @@ function triggerVibration(pattern: number[]) {
   }
 }
 
+function scheduleBellBurst(ctx: AudioContext, offsetSec: number): void {
+  // Bright 3-note hospitality counter bell ("Ding - Dong - Ding!") with harmonic shimmer
+  scheduleTone(ctx, 880, offsetSec, 0.55, 0.36, "sine");
+  scheduleTone(ctx, 1760, offsetSec, 0.36, 0.14, "triangle");
+
+  scheduleTone(ctx, 1174.66, offsetSec + 0.24, 0.55, 0.38, "sine");
+  scheduleTone(ctx, 2349.32, offsetSec + 0.24, 0.36, 0.14, "triangle");
+
+  scheduleTone(ctx, 1567.98, offsetSec + 0.48, 0.85, 0.42, "sine");
+  scheduleTone(ctx, 3135.96, offsetSec + 0.48, 0.5, 0.12, "triangle");
+}
+
 /**
- * Bright two-tone hospitality counter bell ("Ding-Dong!") for new incoming orders.
+ * Unmistakable ~5-second hospitality order ring (3 rising bell bursts spaced cleanly)
+ * so kitchen & counter staff never miss a new order even in a busy cafe/restaurant.
  */
 export function playOrderBell(): void {
   const ctx = getAudioContext();
@@ -75,18 +88,22 @@ export function playOrderBell(): void {
     void ctx.resume().catch(() => undefined);
   }
 
-  // First bright ding (A5 + harmonic overtone)
-  scheduleTone(ctx, 880, 0, 0.55, 0.34, "sine");
-  scheduleTone(ctx, 1760, 0, 0.38, 0.14, "triangle");
-  // Second higher dong (D6 + harmonic overtone)
-  scheduleTone(ctx, 1174.66, 0.24, 0.72, 0.36, "sine");
-  scheduleTone(ctx, 2349.32, 0.24, 0.48, 0.12, "triangle");
+  // 3 clear bursts across ~5 seconds (0.0s, 1.7s, 3.4s — last tail rings to ~5.1s)
+  scheduleBellBurst(ctx, 0);
+  scheduleBellBurst(ctx, 1.7);
+  scheduleBellBurst(ctx, 3.4);
 
-  triggerVibration([180, 90, 220]);
+  triggerVibration([250, 120, 250, 120, 250, 120, 320]);
+}
+
+function scheduleServiceChimeBurst(ctx: AudioContext, offsetSec: number): void {
+  scheduleTone(ctx, 1046.5, offsetSec, 0.28, 0.24, "sine");
+  scheduleTone(ctx, 1318.51, offsetSec + 0.16, 0.28, 0.26, "sine");
+  scheduleTone(ctx, 1567.98, offsetSec + 0.32, 0.5, 0.28, "sine");
 }
 
 /**
- * Distinct soft triple-chime for table service alerts (Waiter / Bill / Water).
+ * Distinct ~3-second triple-chime for table service alerts (Waiter / Bill / Water).
  */
 export function playServiceAlertBell(): void {
   const ctx = getAudioContext();
@@ -96,11 +113,10 @@ export function playServiceAlertBell(): void {
     void ctx.resume().catch(() => undefined);
   }
 
-  scheduleTone(ctx, 1046.5, 0, 0.25, 0.22, "sine");
-  scheduleTone(ctx, 1318.51, 0.14, 0.25, 0.22, "sine");
-  scheduleTone(ctx, 1567.98, 0.28, 0.42, 0.26, "sine");
+  scheduleServiceChimeBurst(ctx, 0);
+  scheduleServiceChimeBurst(ctx, 1.35);
 
-  triggerVibration([120, 60, 120]);
+  triggerVibration([160, 80, 160, 80, 160]);
 }
 
 export function showBrowserOrderNotification(title: string, body: string): void {
