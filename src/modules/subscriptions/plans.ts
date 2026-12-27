@@ -4,15 +4,18 @@ import { checkQuota } from "@/modules/subscriptions/entitlements";
 import { getPlatformFeatureFlags } from "@/modules/features/flags";
 import { VALID_PLAN_CODES } from "@/modules/features/constants";
 import {
-  ALL_PLAN_MODULES,
   getDefaultManagedPlans,
   mergePlanRowsWithDefaults,
   type ManagedPlanDefinition,
   type RawPlanRow,
 } from "@/modules/subscriptions/plan-utils";
 
-export { ALL_PLAN_MODULES, getDefaultManagedPlans, mergePlanRowsWithDefaults };
-export type { ManagedPlanDefinition };
+export {
+  ALL_PLAN_MODULES,
+  getDefaultManagedPlans,
+  mergePlanRowsWithDefaults,
+  type ManagedPlanDefinition,
+} from "@/modules/subscriptions/plan-utils";
 
 export async function getEffectivePlansWithStatus(): Promise<{
   plans: ManagedPlanDefinition[];
