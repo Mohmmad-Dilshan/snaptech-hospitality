@@ -3,22 +3,20 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Check,
   CheckCircle2,
   ClipboardList,
-  Copy,
   RefreshCw,
   Search,
-  Wallet,
+  X,
 } from "lucide-react";
 import type { OrderStatus } from "@/config/app";
 import { formatINR } from "@/lib/money";
-import { ALLOWED_ORDER_TRANSITIONS } from "@/modules/orders/lifecycle";
 import {
   IncomingOrderToast,
   OrderSoundControls,
   useLiveAlertBell,
 } from "@/components/dashboard/order-alert-controls";
+import { OrderTicketCard } from "@/components/dashboard/order-ticket-card";
 import {
   markOrderPaidAction,
   updateOrderStatusAction,
@@ -34,6 +32,7 @@ export interface LiveOrderRow {
   id: string;
   orderNumber: string;
   orderSource: string;
+  tableLabel?: string | null;
   status: OrderStatus;
   paymentStatus: string;
   totalMinorUnits: number;
@@ -42,35 +41,51 @@ export interface LiveOrderRow {
   items?: LiveOrderItemSummary[];
 }
 
-const STATUS_BADGE: Record<OrderStatus, string> = {
-  pending: "border-amber-200 bg-amber-50 text-amber-800",
-  confirmed: "border-blue-200 bg-blue-50 text-blue-800",
-  preparing: "border-orange-200 bg-orange-50 text-orange-800",
-  ready: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  served: "border-teal-200 bg-teal-50 text-teal-800",
-  completed: "border-border bg-surface-subtle text-muted",
-  cancelled: "border-red-200 bg-red-50 text-danger",
-};
-
 const FILTERS = [
-  { key: "all", label: "All" },
   { key: "active", label: "Active" },
-  { key: "pending", label: "Pending" },
+  { key: "pending", label: "New" },
   { key: "unpaid", label: "Unpaid" },
   { key: "completed", label: "Completed" },
+  { key: "all", label: "All" },
 ] as const;
 
 type FilterKey = (typeof FILTERS)[number]["key"];
+
+function isOrderActive(status: OrderStatus): boolean {
+  return status !== "completed" && status !== "cancelled";
+}
+
+function matchesOrderFilter(order: LiveOrderRow, filter: FilterKey, query: string): boolean {
+  if (filter === "active" && !isOrderActive(order.status)) return false;
+  if (filter === "pending" && order.status !== "pending") return false;
+  if (filter === "unpaid" && (order.paymentStatus === "paid" || order.status === "cancelled")) {
+    return false;
+  }
+  if (filter === "completed" && order.status !== "completed") return false;
+
+  const q = query.trim().toLowerCase();
+  if (
+    q &&
+    !order.orderNumber.toLowerCase().includes(q) &&
+    !(order.tableLabel ?? "").toLowerCase().includes(q) &&
+    !(order.customerNotes ?? "").toLowerCase().includes(q) &&
+    !(order.items ?? []).some((it) => it.itemName.toLowerCase().includes(q))
+  ) {
+    return false;
+  }
+  return true;
+}
 
 export function LiveOrdersBoard({
   orders,
   alertIds = [],
 }: Readonly<{ orders: LiveOrderRow[]; alertIds?: string[] }>) {
   const router = useRouter();
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const hasActiveInitial = orders.some((o) => isOrderActive(o.status));
+  const [filter, setFilter] = useState<FilterKey>(hasActiveInitial ? "active" : "all");
   const [query, setQuery] = useState("");
   const [autoSync, setAutoSync] = useState(true);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [updating, startTransition] = useTransition();
 
@@ -91,9 +106,7 @@ export function LiveOrdersBoard({
   }, [autoSync, router]);
 
   const counts = useMemo(() => {
-    const active = orders.filter((o) =>
-      ["pending", "confirmed", "preparing", "ready", "served"].includes(o.status),
-    ).length;
+    const active = orders.filter((o) => isOrderActive(o.status)).length;
     const pending = orders.filter((o) => o.status === "pending").length;
     const unpaid = orders.filter(
       (o) => o.paymentStatus !== "paid" && o.status !== "cancelled",
@@ -105,65 +118,78 @@ export function LiveOrdersBoard({
     return { all: orders.length, active, pending, unpaid, completed, revenue };
   }, [orders]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return orders.filter((o) => {
-      if (filter === "active" && ["completed", "cancelled"].includes(o.status)) return false;
-      if (filter === "pending" && o.status !== "pending") return false;
-      if (filter === "unpaid" && (o.paymentStatus === "paid" || o.status === "cancelled")) {
-        return false;
-      }
-      if (filter === "completed" && o.status !== "completed") return false;
-      if (
-        q &&
-        !o.orderNumber.toLowerCase().includes(q) &&
-        !(o.customerNotes ?? "").toLowerCase().includes(q) &&
-        !(o.items ?? []).some((it) => it.itemName.toLowerCase().includes(q))
-      ) {
-        return false;
-      }
-      return true;
-    });
-  }, [orders, filter, query]);
+  const filtered = useMemo(
+    () => orders.filter((o) => matchesOrderFilter(o, filter, query)),
+    [orders, filter, query],
+  );
 
-  const copyOrderNo = async (id: string, num: string) => {
-    try {
-      await navigator.clipboard.writeText(num);
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 1500);
-    } catch {
-      setCopiedId(null);
-    }
+  const handleTransition = (order: LiveOrderRow, next: OrderStatus) => {
+    setBusyOrderId(order.id);
+    startTransition(async () => {
+      const res = await updateOrderStatusAction(order.id, order.status, next);
+      setFeedback({ ok: res.ok, text: res.message });
+      setBusyOrderId(null);
+      if (res.ok) router.refresh();
+    });
   };
+
+  const handleMarkPaid = (order: LiveOrderRow, method: "cash" | "upi" | "card") => {
+    setBusyOrderId(order.id);
+    startTransition(async () => {
+      const res = await markOrderPaidAction(order.id, method);
+      setFeedback({ ok: res.ok, text: res.message });
+      setBusyOrderId(null);
+      if (res.ok) router.refresh();
+    });
+  };
+
+  const kpiButtons: Array<{
+    key: FilterKey;
+    label: string;
+    value: string | number;
+    tone: string;
+  }> = [
+    { key: "active", label: "Active Now", value: counts.active, tone: "text-primary" },
+    { key: "pending", label: "New / Pending", value: counts.pending, tone: "text-amber-700" },
+    { key: "unpaid", label: "Unpaid", value: counts.unpaid, tone: "text-danger" },
+    {
+      key: "all",
+      label: "Order Value",
+      value: formatINR(counts.revenue).replace(".00", ""),
+      tone: "text-success",
+    },
+  ];
 
   return (
     <div className="space-y-4">
       <IncomingOrderToast banner={bell.banner} onDismiss={bell.dismissBanner} />
 
-      {/* KPI strip */}
+      {/* Clickable KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">Active Now</p>
-          <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">{counts.active}</p>
-        </div>
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-warning">Pending</p>
-          <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">{counts.pending}</p>
-        </div>
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-danger">Unpaid</p>
-          <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">{counts.unpaid}</p>
-        </div>
-        <div className="surface-card rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-primary">Order Value</p>
-          <p className="mt-1 text-xl font-extrabold text-foreground tabular-nums">
-            {formatINR(counts.revenue).replace(".00", "")}
-          </p>
-        </div>
+        {kpiButtons.map((card) => {
+          const selected = filter === card.key && card.key !== "all";
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => setFilter(card.key)}
+              className={`surface-card rounded-2xl p-4 text-left transition-all hover:border-primary/40 ${
+                selected ? "ring-2 ring-primary/25 border-primary/40" : ""
+              }`}
+            >
+              <p className={`text-[11px] font-bold uppercase tracking-wider ${card.tone}`}>
+                {card.label}
+              </p>
+              <p className="mt-1 text-2xl font-extrabold text-foreground tabular-nums">
+                {card.value}
+              </p>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Toolbar */}
-      <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
+      {/* Unified Toolbar */}
+      <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3.5 sm:p-4">
         <div className="flex flex-wrap gap-1.5">
           {FILTERS.map((tab) => {
             const active = filter === tab.key;
@@ -174,12 +200,12 @@ export function LiveOrdersBoard({
                 onClick={() => setFilter(tab.key)}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   active
-                    ? "bg-primary text-white"
+                    ? "bg-primary text-white shadow-2xs"
                     : "bg-background text-muted hover:bg-surface-subtle hover:text-foreground"
                 }`}
               >
                 {tab.label}
-                <span className={`tabular-nums text-[11px] ${active ? "text-white/80" : "text-muted/80"}`}>
+                <span className={`tabular-nums text-[11px] ${active ? "text-white/85" : "text-muted/80"}`}>
                   {counts[tab.key]}
                 </span>
               </button>
@@ -193,7 +219,7 @@ export function LiveOrdersBoard({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search order # or dish"
+              placeholder="Search table, order #, dish..."
               className="input-field !py-1.5 !pl-8 !text-xs"
             />
           </div>
@@ -211,7 +237,7 @@ export function LiveOrdersBoard({
                 : "border-border bg-surface text-muted hover:text-foreground"
             }`}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${autoSync ? "bg-primary" : "bg-muted/50"}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${autoSync ? "bg-primary animate-pulse" : "bg-muted/50"}`} />
             {autoSync ? "Live 8s" : "Paused"}
           </button>
           <button
@@ -227,191 +253,63 @@ export function LiveOrdersBoard({
 
       {feedback && (
         <output
-          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+          className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-semibold ${
             feedback.ok
               ? "border-success/25 bg-success/10 text-success"
               : "border-danger/25 bg-danger/10 text-danger"
           }`}
         >
-          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-          {feedback.text}
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            {feedback.text}
+          </span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Dismiss notification"
+            className="opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </output>
       )}
 
       {filtered.length === 0 ? (
-        <div className="surface-panel rounded-2xl p-10 text-center">
+        <div className="surface-panel rounded-2xl p-10 text-center space-y-2">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-subtle text-muted">
             <ClipboardList className="h-6 w-6" />
           </div>
-          <h2 className="mt-4 text-base font-bold text-foreground">
+          <h2 className="text-base font-bold text-foreground">
             {orders.length === 0 ? "No orders yet" : "No matching orders"}
           </h2>
-          <p className="mx-auto mt-1.5 max-w-md text-sm text-muted">
+          <p className="mx-auto max-w-md text-sm text-muted">
             {orders.length === 0
-              ? "Once a guest scans a table or room QR code and submits an order, it appears here automatically with all ordered dishes."
+              ? "Once a guest scans a table or room QR code and submits an order, it appears here automatically with a 5-second bell ring."
               : "Try switching filter tabs or clearing your search query."}
           </p>
+          {filter !== "all" && orders.length > 0 && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setFilter("all")}
+                className="btn-secondary !h-9 !px-4 !text-xs"
+              >
+                View all {orders.length} orders
+              </button>
+            </div>
+          )}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filtered.map((order) => {
-            const nextStatuses = ALLOWED_ORDER_TRANSITIONS[order.status] ?? [];
-            const isPaid = order.paymentStatus === "paid";
-            const items = order.items ?? [];
-
-            return (
-              <div
-                key={order.id}
-                className={`surface-card rounded-2xl p-4 sm:p-5 space-y-3.5 ${
-                  order.status === "pending"
-                    ? "ring-2 ring-primary/25 border-primary/40"
-                    : ""
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => copyOrderNo(order.id, order.orderNumber)}
-                        className="inline-flex items-center gap-1 font-mono text-sm font-extrabold text-foreground hover:text-primary"
-                        title="Copy order number"
-                      >
-                        {order.orderNumber}
-                        {copiedId === order.id ? (
-                          <Check className="h-3 w-3 text-success" />
-                        ) : (
-                          <Copy className="h-3 w-3 text-muted/60" />
-                        )}
-                      </button>
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${STATUS_BADGE[order.status]}`}
-                      >
-                        {order.status}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
-                          isPaid ? "bg-success/10 text-success" : "bg-amber-50 text-amber-800"
-                        }`}
-                      >
-                        <Wallet className="h-3 w-3" />
-                        {order.paymentStatus}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted capitalize">
-                      {order.orderSource.replaceAll("_", " ")} · {order.createdAt.slice(0, 10)} ·{" "}
-                      {order.createdAt.slice(11, 16)} UTC
-                    </p>
-                  </div>
-
-                  <div className="text-right">
-                    <p className="text-lg font-extrabold text-foreground tabular-nums">
-                      {formatINR(order.totalMinorUnits)}
-                    </p>
-                    <p className="text-[11px] text-muted">incl. GST</p>
-                  </div>
-                </div>
-
-                {/* Itemized dishes */}
-                {items.length > 0 && (
-                  <ul className="divide-y divide-border/70 rounded-xl border border-border bg-background/60 px-3.5 py-1 text-xs">
-                    {items.map((it) => (
-                      <li
-                        key={`${order.id}-${it.itemName}-${it.quantity}`}
-                        className="flex items-center justify-between gap-2 py-2"
-                      >
-                        <span className="flex items-center gap-2 text-foreground">
-                          <span className="inline-flex min-w-6 justify-center rounded-md bg-surface px-1.5 py-0.5 font-bold tabular-nums border border-border">
-                            {it.quantity}×
-                          </span>
-                          <span className="font-semibold">{it.itemName}</span>
-                        </span>
-                        {it.unitPriceMinorUnits > 0 && (
-                          <span className="text-muted tabular-nums">
-                            {formatINR(it.unitPriceMinorUnits * it.quantity).replace(".00", "")}
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {order.customerNotes && (
-                  <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                    Kitchen note: {order.customerNotes}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
-                  {!isPaid && order.status !== "cancelled" && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={updating}
-                        onClick={() =>
-                          startTransition(async () => {
-                            const res = await markOrderPaidAction(order.id, "cash");
-                            setFeedback({ ok: res.ok, text: res.message });
-                          })
-                        }
-                        className="rounded-xl border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success hover:bg-success/20 disabled:opacity-50"
-                      >
-                        Paid Cash
-                      </button>
-                      <button
-                        type="button"
-                        disabled={updating}
-                        onClick={() =>
-                          startTransition(async () => {
-                            const res = await markOrderPaidAction(order.id, "upi");
-                            setFeedback({ ok: res.ok, text: res.message });
-                          })
-                        }
-                        className="rounded-xl border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success hover:bg-success/20 disabled:opacity-50"
-                      >
-                        Paid UPI
-                      </button>
-                      <button
-                        type="button"
-                        disabled={updating}
-                        onClick={() =>
-                          startTransition(async () => {
-                            const res = await markOrderPaidAction(order.id, "card");
-                            setFeedback({ ok: res.ok, text: res.message });
-                          })
-                        }
-                        className="rounded-xl border border-success/30 bg-success/10 px-3 py-1.5 text-xs font-semibold text-success hover:bg-success/20 disabled:opacity-50"
-                      >
-                        Paid Card
-                      </button>
-                    </>
-                  )}
-                  <div className="flex flex-wrap gap-2 sm:ml-auto">
-                    {nextStatuses.map((next) => (
-                      <button
-                        key={next}
-                        type="button"
-                        disabled={updating}
-                        onClick={() =>
-                          startTransition(async () => {
-                            const res = await updateOrderStatusAction(order.id, order.status, next);
-                            setFeedback({ ok: res.ok, text: res.message });
-                          })
-                        }
-                        className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors disabled:opacity-50 ${
-                          next === "cancelled"
-                            ? "border border-danger/25 bg-danger/10 text-danger hover:bg-danger/20"
-                            : "bg-primary text-white hover:bg-primary-dark"
-                        }`}
-                      >
-                        {next === "cancelled" ? "Cancel" : `Mark ${next}`}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+        <div className="grid gap-3.5 xl:grid-cols-2">
+          {filtered.map((order) => (
+            <OrderTicketCard
+              key={order.id}
+              order={order}
+              busy={updating && busyOrderId === order.id}
+              onTransition={handleTransition}
+              onMarkPaid={handleMarkPaid}
+            />
+          ))}
         </div>
       )}
     </div>

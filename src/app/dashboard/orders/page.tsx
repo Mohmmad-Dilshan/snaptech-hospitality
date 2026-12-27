@@ -34,7 +34,7 @@ async function OrdersLiveContent() {
     supabase
       .from("orders")
       .select(
-        "id, order_number, order_source, status, payment_status, total_minor_units, customer_notes, created_at, order_items(item_name, quantity, unit_price_minor_units)",
+        "id, order_number, order_source, status, payment_status, total_minor_units, customer_notes, created_at, dining_tables(label, table_number), order_items(item_name, quantity, unit_price_minor_units)",
       )
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: false })
@@ -54,10 +54,17 @@ async function OrdersLiveContent() {
       quantity: number;
       unit_price_minor_units?: number | string | null;
     }>;
+    const tblRel = row.dining_tables as
+      | { label?: string | null; table_number?: string | null }
+      | { label?: string | null; table_number?: string | null }[]
+      | null
+      | undefined;
+    const tbl = Array.isArray(tblRel) ? tblRel[0] : tblRel;
     return {
       id: row.id,
       orderNumber: row.order_number,
       orderSource: row.order_source,
+      tableLabel: tbl?.label || tbl?.table_number || null,
       status: row.status as OrderStatus,
       paymentStatus: row.payment_status,
       totalMinorUnits: Number(row.total_minor_units),
