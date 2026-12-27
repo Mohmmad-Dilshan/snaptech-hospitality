@@ -1,14 +1,12 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
-import { isSupabaseConfigured } from "@/config/env";
-import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { SUPER_ADMIN_NAV } from "@/config/admin-nav";
 import {
-  getVerifiedPlatformAdmin,
+  getAdminAuthContext,
   type PlatformAdminUser,
-} from "@/modules/admin/actions";
+} from "@/modules/admin/auth";
 
 interface AdminShellGateProps {
   readonly title: string;
@@ -19,11 +17,11 @@ interface AdminShellGateProps {
 }
 
 /**
- * Strict server-side Master Admin gate:
- * - Logged-out visitors are immediately redirected to /login (never shown the admin shell).
+ * Strict, fast server-side Master Admin gate (2 parallel round-trips max):
+ * - Logged-out visitors are immediately redirected to /login.
  * - Non-admin users are immediately redirected to /dashboard.
  * - Platform admins with enrolled 2FA at aal1 only see a standalone verification card
- *   (no sidebar or tenant data) until 2FA completes.
+ *   until 2FA completes.
  */
 export async function AdminShellGate({
   title,
@@ -32,7 +30,9 @@ export async function AdminShellGate({
   allowAal1ForSecurityPage = false,
   children,
 }: AdminShellGateProps) {
-  if (!isSupabaseConfigured()) {
+  const auth = await getAdminAuthContext();
+
+  if (auth.status === "unconfigured") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-6">
         <div className="surface-panel w-full max-w-md rounded-2xl p-8 text-center space-y-3">
@@ -49,28 +49,15 @@ export async function AdminShellGate({
     );
   }
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user?.email) {
+  if (auth.status === "unauthenticated") {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase
-    .from("user_profiles")
-    .select("is_platform_admin")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile?.is_platform_admin) {
+  if (auth.status === "forbidden") {
     redirect("/dashboard");
   }
 
-  const verified = await getVerifiedPlatformAdmin();
-
-  if (!verified && !allowAal1ForSecurityPage) {
+  if (auth.status === "mfa_required" && !allowAal1ForSecurityPage) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-6">
         <div className="surface-panel w-full max-w-md rounded-2xl p-8 text-center space-y-4">
@@ -95,13 +82,6 @@ export async function AdminShellGate({
     );
   }
 
-  const effectiveAdmin: PlatformAdminUser = verified ?? {
-    id: user.id,
-    email: user.email,
-    mfaEnrolled: true,
-    aal: "aal1",
-  };
-
   return (
     <DashboardShell
       sectionLabel="Super Admin"
@@ -112,7 +92,7 @@ export async function AdminShellGate({
       variant="admin"
       showTrialCard={false}
     >
-      {children(effectiveAdmin)}
+      {children(auth.admin)}
     </DashboardShell>
   );
 }

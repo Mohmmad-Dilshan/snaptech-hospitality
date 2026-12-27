@@ -141,6 +141,8 @@ function AdminOverviewContent() {
           orgsFullRes,
           flagSnapshot,
           recentLogsRes,
+          upgradesRes,
+          payTableRes,
         ] = await Promise.all([
           admin.from("organizations").select("id", { count: "exact", head: true }),
           admin.from("organizations").select("id", { count: "exact", head: true }).eq("status", "active"),
@@ -159,6 +161,13 @@ function AdminOverviewContent() {
             .select("id, action, entity_type, created_at")
             .order("created_at", { ascending: false })
             .limit(5),
+          admin
+            .from("plan_upgrade_requests")
+            .select("id", { count: "exact", head: true })
+            .eq("status", "pending"),
+          admin
+            .from("organization_payment_configs")
+            .select("organization_id", { count: "exact", head: true }),
         ]);
 
         let allOrgs: OverviewOrgRow[] = (orgsFullRes.data ?? []) as OverviewOrgRow[];
@@ -171,14 +180,8 @@ function AdminOverviewContent() {
           allOrgs = (fallback.data ?? []) as OverviewOrgRow[];
         }
 
-        let pendingUpgrades = 0;
-        if (flagSnapshot.migrationReady) {
-          const upgradesRes = await admin
-            .from("plan_upgrade_requests")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "pending");
-          pendingUpgrades = upgradesRes.count ?? 0;
-        }
+        const pendingUpgrades =
+          flagSnapshot.migrationReady && !upgradesRes.error ? (upgradesRes.count ?? 0) : 0;
 
         const recentOrgs = allOrgs.slice(0, 5);
         const recentLogs = recentLogsRes.data ?? [];
@@ -191,9 +194,6 @@ function AdminOverviewContent() {
           .filter((o) => o.status === "active")
           .reduce((sum, o) => sum + (PLAN_PRICE_MAP.get(o.plan_code ?? "free") ?? 0), 0);
 
-        const payTableRes = await admin
-          .from("organization_payment_configs")
-          .select("organization_id", { count: "exact", head: true });
         const migration0013Ready = !payTableRes.error;
         const connectedGateways = payTableRes.count ?? 0;
 
@@ -405,19 +405,24 @@ function AdminOverviewContent() {
                 ) : (
                   <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
                     {recentOrgs.map((org) => (
-                      <li
-                        key={org.id}
-                        className="flex items-center justify-between gap-3 bg-surface px-4 py-3 text-sm"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-bold text-foreground">{org.name}</p>
-                          <p className="truncate text-[11px] capitalize text-muted">
-                            {org.business_type.replaceAll("_", " ")} · {(org.plan_code ?? "free").replaceAll("_", " ")} · {org.created_at.slice(0, 10)}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-surface-subtle px-2.5 py-0.5 text-[10px] font-bold capitalize text-foreground">
-                          {org.status}
-                        </span>
+                      <li key={org.id}>
+                        <Link
+                          href={`/admin/organizations/${org.id}`}
+                          className="flex items-center justify-between gap-3 bg-surface px-4 py-3 text-sm transition-colors hover:bg-primary-soft/50"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-bold text-foreground">{org.name}</p>
+                            <p className="truncate text-[11px] capitalize text-muted">
+                              {org.business_type.replaceAll("_", " ")} · {(org.plan_code ?? "free").replaceAll("_", " ")} · {org.created_at.slice(0, 10)}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="rounded-full bg-surface-subtle px-2.5 py-0.5 text-[10px] font-bold capitalize text-foreground">
+                              {org.status}
+                            </span>
+                            <ArrowRight className="h-3.5 w-3.5 text-muted" />
+                          </div>
+                        </Link>
                       </li>
                     ))}
                   </ul>

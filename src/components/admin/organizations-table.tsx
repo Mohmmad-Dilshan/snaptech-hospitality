@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
-import { Building2, Check, Copy, CreditCard, Download, RotateCcw, Search } from "lucide-react";
+import { ArrowRight, Building2, Check, Copy, CreditCard, Download, RotateCcw, Search } from "lucide-react";
 import { downloadCsv } from "@/lib/export/csv";
 import { setOrganizationStatusAction } from "@/modules/admin/actions";
 import {
@@ -316,7 +317,12 @@ export function OrganizationsTable({
                       {getOrgInitials(org.name)}
                     </span>
                     <div className="min-w-0">
-                      <h3 className="truncate text-sm font-bold text-foreground">{org.name}</h3>
+                      <Link
+                        href={`/admin/organizations/${org.id}`}
+                        className="block truncate text-sm font-bold text-foreground transition-colors hover:text-primary"
+                      >
+                        {org.name}
+                      </Link>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                         <span className="capitalize">{formatPlan(org.businessType)}</span>
                         <span>·</span>
@@ -422,25 +428,35 @@ export function OrganizationsTable({
                     </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={updating}
-                    onClick={() => {
-                      const nextStatus = isSuspended ? "active" : "suspended";
-                      startTransition(async () => {
-                        const res = await setOrganizationStatusAction(org.id, nextStatus);
-                        if (res.ok) updateRowLocally(org.id, { status: nextStatus });
-                        setFeedback({ ok: res.ok, text: res.message });
-                      });
-                    }}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                      isSuspended
-                        ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
-                        : "border-danger/25 bg-danger/10 text-danger hover:bg-danger/20"
-                    }`}
-                  >
-                    {isSuspended ? "Reactivate" : "Suspend"}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/admin/organizations/${org.id}`}
+                      className="inline-flex items-center gap-1 rounded-xl border border-primary/20 bg-primary-soft px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-white"
+                    >
+                      <span>Inspect</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
+
+                    <button
+                      type="button"
+                      disabled={updating}
+                      onClick={() => {
+                        const nextStatus = isSuspended ? "active" : "suspended";
+                        startTransition(async () => {
+                          const res = await setOrganizationStatusAction(org.id, nextStatus);
+                          if (res.ok) updateRowLocally(org.id, { status: nextStatus });
+                          setFeedback({ ok: res.ok, text: res.message });
+                        });
+                      }}
+                      className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                        isSuspended
+                          ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
+                          : "border-danger/25 bg-danger/10 text-danger hover:bg-danger/20"
+                      }`}
+                    >
+                      {isSuspended ? "Reactivate" : "Suspend"}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
