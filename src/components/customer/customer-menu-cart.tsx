@@ -599,8 +599,10 @@ export function CustomerMenuCart({
 
       {filteredItems.length === 0 ? (
         <div className="surface-panel space-y-3 rounded-2xl p-8 text-center">
-          <p className="text-sm text-muted">{copy.noMatches}</p>
-          {hasActiveFilters && (
+          <p className="text-sm text-muted">
+            {items.length === 0 ? copy.menuComingSoon : copy.noMatches}
+          </p>
+          {hasActiveFilters && items.length > 0 && (
             <button
               type="button"
               onClick={clearFilters}

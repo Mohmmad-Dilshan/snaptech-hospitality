@@ -36,6 +36,12 @@ type SignResponse = CloudinarySignResponse | SupabaseSignResponse;
 interface DishPhotoUploaderProps {
   readonly initialUrl?: string | null;
   readonly onBusyChange?: (busy: boolean) => void;
+  readonly onUrlChange?: (url: string) => void;
+  readonly fieldName?: string;
+  readonly label?: string;
+  readonly hint?: string;
+  readonly inputId?: string;
+  readonly previewClassName?: string;
 }
 
 async function compressImageIfNeeded(file: File): Promise<File> {
@@ -93,7 +99,16 @@ async function uploadToSupabaseFallback(file: File): Promise<{ url?: string; err
   return { url: String(data.url) };
 }
 
-export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploaderProps) {
+export function DishPhotoUploader({
+  initialUrl,
+  onBusyChange,
+  onUrlChange,
+  fieldName = "imageUrl",
+  label = "Dish photo",
+  hint = "JPG, PNG or WebP · Max 5 MB · Auto-optimized for fast loading",
+  inputId = "dish-photo-input",
+  previewClassName = "h-20 w-20",
+}: DishPhotoUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [imageUrl, setImageUrl] = useState(initialUrl ?? "");
   const [previewUrl, setPreviewUrl] = useState<string | null>(initialUrl ?? null);
@@ -115,8 +130,13 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
     onBusyChange?.(busy);
   };
 
+  const applyUrl = (nextUrl: string) => {
+    setImageUrl(nextUrl);
+    onUrlChange?.(nextUrl);
+  };
+
   const clearPhoto = () => {
-    setImageUrl("");
+    applyUrl("");
     setPreviewUrl(null);
     setError(null);
     if (inputRef.current) inputRef.current.value = "";
@@ -154,16 +174,16 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
 
       if (!uploaded.url) {
         setPreviewUrl(null);
-        setImageUrl("");
+        applyUrl("");
         setError(uploaded.error ?? "Could not upload photo. Please try again.");
         return;
       }
 
-      setImageUrl(uploaded.url);
+      applyUrl(uploaded.url);
       setPreviewUrl(uploaded.url);
     } catch {
       setPreviewUrl(null);
-      setImageUrl("");
+      applyUrl("");
       setError("Upload failed due to a network error. Please try again.");
     } finally {
       setBusy(false);
@@ -197,11 +217,12 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
           type="url"
           value={imageUrl}
           onChange={(e) => {
-            setImageUrl(e.target.value);
-            setPreviewUrl(e.target.value.trim() || null);
+            const val = e.target.value;
+            applyUrl(val);
+            setPreviewUrl(val.trim() || null);
             setError(null);
           }}
-          placeholder="https://example.com/dish-photo.jpg"
+          placeholder="https://example.com/photo.jpg"
           className="input-field"
         />
       );
@@ -210,9 +231,9 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
     if (previewUrl) {
       return (
         <div className="flex items-center gap-4 rounded-2xl border border-border bg-background/50 p-3">
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-subtle">
+          <div className={`relative shrink-0 overflow-hidden rounded-xl border border-border bg-surface-subtle ${previewClassName}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={previewUrl} alt="Dish preview" className="h-full w-full object-cover" />
+            <img src={previewUrl} alt={`${label} preview`} className="h-full w-full object-cover" />
             {uploading && (
               <div className="absolute inset-0 flex items-center justify-center bg-black/45 text-white">
                 <Loader2 className="h-5 w-5 animate-spin" />
@@ -276,11 +297,9 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-foreground">
             <span className="sm:hidden">Tap to add photo from phone</span>
-            <span className="hidden sm:inline">Click to upload or drag &amp; drop dish photo</span>
+            <span className="hidden sm:inline">Click to upload or drag &amp; drop photo</span>
           </p>
-          <p className="mt-0.5 text-xs text-muted">
-            JPG, PNG or WebP · Max 5 MB · Auto-optimized for fast loading
-          </p>
+          <p className="mt-0.5 text-xs text-muted">{hint}</p>
         </div>
       </button>
     );
@@ -290,7 +309,7 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-foreground">
-          Dish photo <span className="font-normal text-muted">(optional)</span>
+          {label} <span className="font-normal text-muted">(optional)</span>
         </span>
         <button
           type="button"
@@ -302,12 +321,12 @@ export function DishPhotoUploader({ initialUrl, onBusyChange }: DishPhotoUploade
         </button>
       </div>
 
-      {/* Hidden input submitted with the menu form */}
-      <input type="hidden" name="imageUrl" value={imageUrl} />
+      {/* Hidden input submitted with parent form */}
+      <input type="hidden" name={fieldName} value={imageUrl} />
 
       <input
         ref={inputRef}
-        id="dish-photo-input"
+        id={inputId}
         type="file"
         accept="image/jpeg,image/png,image/webp"
         onChange={onFileInputChange}
