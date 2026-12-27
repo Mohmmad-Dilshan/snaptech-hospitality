@@ -1,11 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import {
-  MenuBuilder,
-  type LiveMenuItemRow,
-} from "@/components/dashboard/menu-builder";
-import { MenuBannerSettings } from "@/components/dashboard/menu-banner-settings";
+import { type LiveMenuItemRow } from "@/components/dashboard/menu-builder";
+import { MenuWorkspace } from "@/components/dashboard/menu-workspace";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
@@ -108,20 +105,20 @@ async function MenuLiveContent() {
   });
 
   return (
-    <div className="space-y-6">
-      <MenuBannerSettings
-        businessName={ctx.organizationName ?? "Your Venue"}
-        outletName={ctx.outletName}
-        initialBannerUrl={branding?.banner_url ?? null}
-        initialLogoUrl={branding?.logo_url ?? null}
-        initialPromoText={branding?.promo_banner_text ?? null}
-        initialInstagramUrl={branding?.instagram_url ?? null}
-        initialWhatsappNumber={branding?.whatsapp_number ?? null}
-        initialMapsUrl={branding?.maps_url ?? null}
-        initialFacebookUrl={branding?.facebook_url ?? null}
-      />
-      <MenuBuilder items={items} />
-    </div>
+    <MenuWorkspace
+      businessName={ctx.organizationName ?? "Your Venue"}
+      outletName={ctx.outletName}
+      initialBranding={{
+        bannerUrl: branding?.banner_url ?? null,
+        logoUrl: branding?.logo_url ?? null,
+        promoText: branding?.promo_banner_text ?? null,
+        instagramUrl: branding?.instagram_url ?? null,
+        whatsappNumber: branding?.whatsapp_number ?? null,
+        mapsUrl: branding?.maps_url ?? null,
+        facebookUrl: branding?.facebook_url ?? null,
+      }}
+      items={items}
+    />
   );
 }
 
