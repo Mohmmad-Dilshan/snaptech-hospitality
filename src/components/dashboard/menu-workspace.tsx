@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ImagePlus, Pencil, Sparkles, UtensilsCrossed } from "lucide-react";
+import { ImagePlus, Layers, Pencil, Sparkles, UtensilsCrossed } from "lucide-react";
 import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
 import {
   MenuBannerSettings,
@@ -11,12 +11,15 @@ import {
   MenuBuilder,
   type LiveMenuItemRow,
 } from "@/components/dashboard/menu-builder";
+import { MenuCategoryManager } from "@/components/dashboard/menu-category-manager";
+import type { MenuCategorySummary } from "@/modules/menu/categories";
 
 interface MenuWorkspaceProps {
   readonly businessName: string;
   readonly outletName?: string | null;
   readonly initialBranding: MenuBrandingValues;
   readonly items: LiveMenuItemRow[];
+  readonly categories: readonly MenuCategorySummary[];
 }
 
 export function MenuWorkspace({
@@ -24,8 +27,9 @@ export function MenuWorkspace({
   outletName,
   initialBranding,
   items,
+  categories,
 }: MenuWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<"items" | "banner">("items");
+  const [activeTab, setActiveTab] = useState<"items" | "categories" | "banner">("items");
   const [branding, setBranding] = useState<MenuBrandingValues>(initialBranding);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -42,7 +46,7 @@ export function MenuWorkspace({
         <div
           role="tablist"
           aria-label="Menu workspace sections"
-          className="inline-flex rounded-2xl border border-border bg-surface p-1 shadow-2xs"
+          className="inline-flex flex-wrap rounded-2xl border border-border bg-surface p-1 shadow-2xs"
         >
           <button
             type="button"
@@ -63,6 +67,33 @@ export function MenuWorkspace({
               }`}
             >
               {items.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "categories"}
+            onClick={() => {
+              setToast(null);
+              setActiveTab("categories");
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "categories"
+                ? "bg-primary text-white shadow-xs"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Categories</span>
+            <span
+              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                activeTab === "categories"
+                  ? "bg-white/20 text-white"
+                  : "bg-surface-subtle text-muted"
+              }`}
+            >
+              {categories.length}
             </span>
           </button>
 
@@ -99,7 +130,7 @@ export function MenuWorkspace({
         </output>
       )}
 
-      {activeTab === "items" ? (
+      {activeTab === "items" && (
         <div className="space-y-4">
           {/* Ultra-compact 1-line branding summary bar (~60px) so Add Dish stays front & center */}
           <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
@@ -156,9 +187,18 @@ export function MenuWorkspace({
             </div>
           </div>
 
-          <MenuBuilder items={items} />
+          <MenuBuilder
+            items={items}
+            extraCategories={categories.map((c) => c.name)}
+          />
         </div>
-      ) : (
+      )}
+
+      {activeTab === "categories" && (
+        <MenuCategoryManager categories={categories} />
+      )}
+
+      {activeTab === "banner" && (
         <MenuBannerSettings
           businessName={businessName}
           outletName={outletName}

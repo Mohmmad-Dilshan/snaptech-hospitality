@@ -26,7 +26,10 @@ type RawCustomerMenuRow = {
   badge_label?: string | null;
   is_featured?: boolean | null;
   image_url: string | null;
-  menu_categories?: { name?: string } | { name?: string }[] | null;
+  menu_categories?:
+    | { name?: string; sort_order?: number | null; is_active?: boolean | null }
+    | { name?: string; sort_order?: number | null; is_active?: boolean | null }[]
+    | null;
 };
 
 async function CustomerQrContent({
@@ -102,7 +105,7 @@ async function CustomerQrContent({
   const fullQuery = await admin
     .from("menu_items")
     .select(
-      "id, name, description, base_price_minor_units, compare_at_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, badge_label, is_featured, image_url, menu_categories(name)",
+      "id, name, description, base_price_minor_units, compare_at_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, badge_label, is_featured, image_url, menu_categories(name, sort_order, is_active)",
     )
     .eq("organization_id", qr.organization_id)
     .eq("outlet_id", qr.outlet_id)
@@ -116,7 +119,7 @@ async function CustomerQrContent({
     const fallbackQuery = await admin
       .from("menu_items")
       .select(
-        "id, name, description, base_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, is_featured, image_url, menu_categories(name)",
+        "id, name, description, base_price_minor_units, tax_rate_basis_points, dietary_type, prep_time_minutes, is_featured, image_url, menu_categories(name, sort_order, is_active)",
       )
       .eq("organization_id", qr.organization_id)
       .eq("outlet_id", qr.outlet_id)
@@ -125,29 +128,36 @@ async function CustomerQrContent({
     rawItems = (fallbackQuery.data ?? []) as RawCustomerMenuRow[];
   }
 
-  const items: PublicMenuItem[] = rawItems.map((item) => {
-    const catRel = item.menu_categories;
-    const catName = Array.isArray(catRel)
-      ? catRel[0]?.name ?? "Menu"
-      : catRel?.name ?? "Menu";
-    return {
-      id: item.id,
-      name: item.name,
-      description: item.description ?? null,
-      categoryName: catName,
-      basePriceMinorUnits: Number(item.base_price_minor_units),
-      compareAtPriceMinorUnits:
-        item.compare_at_price_minor_units != null
-          ? Number(item.compare_at_price_minor_units)
-          : null,
-      taxRateBasisPoints: Number(item.tax_rate_basis_points ?? 500),
-      dietaryType: item.dietary_type,
-      prepTimeMinutes: Number(item.prep_time_minutes ?? 10),
-      badgeLabel: item.badge_label ?? null,
-      isFeatured: Boolean(item.is_featured),
-      imageUrl: item.image_url,
-    };
-  });
+  const items: PublicMenuItem[] = rawItems
+    .filter((item) => {
+      const catRel = Array.isArray(item.menu_categories)
+        ? item.menu_categories[0]
+        : item.menu_categories;
+      return catRel?.is_active !== false;
+    })
+    .map((item) => {
+      const catRel = Array.isArray(item.menu_categories)
+        ? item.menu_categories[0]
+        : item.menu_categories;
+      return {
+        id: item.id,
+        name: item.name,
+        description: item.description ?? null,
+        categoryName: catRel?.name ?? "Menu",
+        categorySortOrder: Number(catRel?.sort_order ?? 0),
+        basePriceMinorUnits: Number(item.base_price_minor_units),
+        compareAtPriceMinorUnits:
+          item.compare_at_price_minor_units != null
+            ? Number(item.compare_at_price_minor_units)
+            : null,
+        taxRateBasisPoints: Number(item.tax_rate_basis_points ?? 500),
+        dietaryType: item.dietary_type,
+        prepTimeMinutes: Number(item.prep_time_minutes ?? 10),
+        badgeLabel: item.badge_label ?? null,
+        isFeatured: Boolean(item.is_featured),
+        imageUrl: item.image_url,
+      };
+    });
 
   const offerCount = items.filter(
     (item) => computeDiscountInfo(item.basePriceMinorUnits, item.compareAtPriceMinorUnits).hasDiscount,
