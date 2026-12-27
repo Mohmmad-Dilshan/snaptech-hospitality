@@ -231,3 +231,24 @@ body {
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Accessibility: respect reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .surface-card,
+  .glass-card,
+  .btn-primary,
+  .btn-secondary,
+  .btn-dark {
+    transition: none;
+  }
+
+  .btn-primary:active,
+  .btn-secondary:active,
+  .btn-dark:active {
+    transform: none;
+  }
+}
