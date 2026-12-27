@@ -121,7 +121,7 @@ export function SubscriptionPlansView({
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-bold">{plan.name}</h3>
                   {featured && (
-                    <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
+                    <span className="rounded-full bg-[#0071e3]/25 px-2 py-0.5 text-[10px] font-semibold uppercase text-sky-300">
                       Popular
                     </span>
                   )}
@@ -132,20 +132,20 @@ export function SubscriptionPlansView({
                     /mo
                   </span>
                 </p>
-                <p className={`mt-1 text-[11px] font-semibold ${featured ? "text-emerald-300" : "text-primary"}`}>
+                <p className={`mt-1 text-[11px] font-semibold ${featured ? "text-sky-300" : "text-primary"}`}>
                   {isCurrent ? "Active on your venue" : "First 30 days free"}
                 </p>
                 <ul className={`mt-4 space-y-2 text-xs ${featured ? "text-white/80" : "text-muted"}`}>
                   <li className="flex items-center gap-2">
-                    <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
+                    <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
                     Up to {plan.maxOutlets} {plan.maxOutlets === 1 ? "outlet" : "outlets"}
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
+                    <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
                     Up to {plan.maxStaff} staff accounts
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
+                    <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
                     Up to {plan.maxQrCodes} QR codes
                   </li>
                 </ul>
@@ -158,7 +158,7 @@ export function SubscriptionPlansView({
                   onClick={() => requestPlan(plan.code)}
                   className={`h-9 w-full rounded-xl text-xs font-bold transition-colors disabled:opacity-50 ${
                     featured
-                      ? "bg-amber-400 text-[#111315] hover:bg-amber-300"
+                      ? "bg-[#0071e3] text-white hover:bg-[#005bb5]"
                       : "bg-primary text-white hover:bg-primary/90"
                   }`}
                 >

@@ -165,7 +165,7 @@ export function InteractiveProductPreview() {
           {/* Mini sidebar */}
           <div
             className={`hidden flex-col gap-1 border-r p-3 md:col-span-3 md:flex ${
-              isAdmin ? "border-white/10 bg-[#111315]" : "border-border bg-background/60"
+              isAdmin ? "border-white/10 bg-[#0b1526]" : "border-border bg-background/60"
             }`}
           >
             {active.sidebar.map((item, idx) => (

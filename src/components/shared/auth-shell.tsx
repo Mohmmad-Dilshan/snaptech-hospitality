@@ -37,7 +37,7 @@ export function AuthShell({ heading, subheading, footer, children }: AuthShellPr
           <ul className="space-y-3 pt-2">
             {HIGHLIGHTS.map((item) => (
               <li key={item} className="flex items-start gap-2.5 text-sm text-white/85">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0071e3]/25 text-sky-300">
                   <Check className="h-3 w-3" />
                 </span>
                 <span>{item}</span>
@@ -46,8 +46,8 @@ export function AuthShell({ heading, subheading, footer, children }: AuthShellPr
           </ul>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-white/50">
-          <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+        <div className="flex items-center gap-2 text-xs text-white/55">
+          <ShieldCheck className="h-4 w-4 text-sky-400 shrink-0" />
           <span>Protected by Row Level Security &amp; encrypted opaque QR tokens</span>
         </div>
       </div>

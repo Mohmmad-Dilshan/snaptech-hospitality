@@ -230,7 +230,7 @@ export default function HomePage() {
                       <div className="flex items-center justify-between gap-2">
                         <h3 className="text-base font-bold">{plan.name}</h3>
                         {featured && (
-                          <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300">
+                          <span className="rounded-full bg-[#0071e3]/25 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-300">
                             Popular
                           </span>
                         )}
@@ -247,7 +247,7 @@ export default function HomePage() {
                       </p>
                       <p
                         className={`mt-1 text-xs font-medium ${
-                          featured ? "text-emerald-300" : "text-primary"
+                          featured ? "text-sky-300" : "text-primary"
                         }`}
                       >
                         First 30 days free
@@ -258,15 +258,15 @@ export default function HomePage() {
                         }`}
                       >
                         <li className="flex items-center gap-2">
-                          <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
+                          <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
                           Up to {plan.maxOutlets} {plan.maxOutlets === 1 ? "outlet" : "outlets"}
                         </li>
                         <li className="flex items-center gap-2">
-                          <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
+                          <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
                           Up to {plan.maxStaff} staff accounts
                         </li>
                         <li className="flex items-center gap-2">
-                          <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-emerald-400" : "text-primary"}`} />
+                          <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
                           Up to {plan.maxQrCodes} QR codes
                         </li>
                       </ul>
