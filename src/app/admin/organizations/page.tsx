@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
+import QRCode from "qrcode";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminShellGate } from "@/components/admin/admin-shell-gate";
 import {
@@ -7,7 +9,10 @@ import {
 } from "@/components/admin/organizations-table";
 import { ShowcaseSeedPanel } from "@/components/admin/showcase-seed-panel";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
+import { decryptQrToken } from "@/lib/qr/token";
+import { resolveLiveOriginFromHeaders } from "@/lib/url/request-origin";
 import { SHOWCASE_VENUES } from "@/modules/admin/showcase-data";
+import { getQrEncryptionSecret } from "@/modules/qr/service";
 
 type RawAdminOrg = {
   id: string;
@@ -20,6 +25,18 @@ type RawAdminOrg = {
   online_payments_enabled?: boolean | null;
 };
 
+type RawProfile = {
+  organization_id: string;
+  banner_url?: string | null;
+  logo_url?: string | null;
+  city?: string | null;
+};
+
+type RawQr = {
+  organization_id: string;
+  encrypted_token?: string | null;
+};
+
 function countByOrg(rows: Array<{ organization_id: string }> | null): Map<string, number> {
   const counts = new Map<string, number>();
   for (const row of rows ?? []) {
@@ -30,16 +47,62 @@ function countByOrg(rows: Array<{ organization_id: string }> | null): Map<string
 
 const DEMO_SLUG_SET = new Set(SHOWCASE_VENUES.map((v) => v.slug));
 
+async function buildOrgQrPreviewMap(
+  qrRows: readonly RawQr[],
+  qrSecret: string | null,
+  origin: string,
+): Promise<Map<string, { path: string; dataUrl: string }>> {
+  const map = new Map<string, { path: string; dataUrl: string }>();
+  if (!qrSecret) return map;
+
+  const firstTokenByOrg = new Map<string, string>();
+  for (const row of qrRows) {
+    if (firstTokenByOrg.has(row.organization_id) || !row.encrypted_token) continue;
+    const raw = decryptQrToken(row.encrypted_token, qrSecret);
+    if (raw) {
+      firstTokenByOrg.set(row.organization_id, raw);
+    }
+  }
+
+  await Promise.all(
+    Array.from(firstTokenByOrg.entries()).map(async ([orgId, rawToken]) => {
+      const path = `/customer?token=${encodeURIComponent(rawToken)}`;
+      try {
+        const dataUrl = await QRCode.toDataURL(`${origin}${path}`, {
+          width: 360,
+          margin: 2,
+          color: { dark: "#0b1526", light: "#ffffff" },
+        });
+        map.set(orgId, { path, dataUrl });
+      } catch {
+        // Ignore single QR render failure
+      }
+    }),
+  );
+
+  return map;
+}
+
 async function OrganizationsBody() {
   const admin = createSupabaseAdminClient();
-  const [orgsRes, menuRes, qrRes, orderRes] = await Promise.all([
+  const qrSecret = getQrEncryptionSecret();
+  const origin = resolveLiveOriginFromHeaders(await headers());
+
+  const [orgsRes, profilesRes, menuRes, qrRes, orderRes] = await Promise.all([
     admin
       .from("organizations")
       .select("id, name, slug, business_type, status, created_at, plan_code, online_payments_enabled")
       .order("created_at", { ascending: false })
       .limit(100),
+    admin
+      .from("business_profiles")
+      .select("organization_id, banner_url, logo_url, city"),
     admin.from("menu_items").select("organization_id"),
-    admin.from("qr_codes").select("organization_id"),
+    admin
+      .from("qr_codes")
+      .select("organization_id, encrypted_token")
+      .eq("status", "active")
+      .order("created_at", { ascending: true }),
     admin.from("orders").select("organization_id"),
   ]);
 
@@ -54,27 +117,55 @@ async function OrganizationsBody() {
     rawOrgs = (fallback.data ?? []) as RawAdminOrg[];
   }
 
+  // Graceful fallback if banner_url column is missing before migration
+  let rawProfiles: RawProfile[] = (profilesRes.data ?? []) as RawProfile[];
+  if (profilesRes.error) {
+    const fallbackProf = await admin
+      .from("business_profiles")
+      .select("organization_id, logo_url, city");
+    rawProfiles = (fallbackProf.data ?? []) as RawProfile[];
+  }
+
+  const profileMap = new Map<string, RawProfile>();
+  for (const p of rawProfiles) {
+    profileMap.set(p.organization_id, p);
+  }
+
+  const qrRows = (qrRes.error ? [] : (qrRes.data ?? [])) as RawQr[];
+  const [qrPreviewMap] = await Promise.all([
+    buildOrgQrPreviewMap(qrRows, qrSecret, origin),
+  ]);
+
   const menuCounts = countByOrg(menuRes.data);
-  const qrCounts = countByOrg(qrRes.data);
+  const qrCounts = countByOrg(qrRows);
   const orderCounts = countByOrg(orderRes.data);
   const existingDemoCount = rawOrgs.filter((r) => DEMO_SLUG_SET.has(r.slug)).length;
 
-  const rows: AdminOrgRow[] = rawOrgs.map((row) => ({
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-    businessType: row.business_type,
-    status: row.status,
-    createdAt: row.created_at,
-    planCode: row.plan_code ?? "free",
-    onlinePaymentsEnabled: Boolean(row.online_payments_enabled),
-    menuCount: menuCounts.get(row.id) ?? 0,
-    qrCount: qrCounts.get(row.id) ?? 0,
-    orderCount: orderCounts.get(row.id) ?? 0,
-  }));
+  const rows: AdminOrgRow[] = rawOrgs.map((row) => {
+    const prof = profileMap.get(row.id);
+    const qrInfo = qrPreviewMap.get(row.id);
+    return {
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      businessType: row.business_type,
+      status: row.status,
+      createdAt: row.created_at,
+      planCode: row.plan_code ?? "free",
+      onlinePaymentsEnabled: Boolean(row.online_payments_enabled),
+      menuCount: menuCounts.get(row.id) ?? 0,
+      qrCount: qrCounts.get(row.id) ?? 0,
+      orderCount: orderCounts.get(row.id) ?? 0,
+      bannerUrl: prof?.banner_url ?? null,
+      logoUrl: prof?.logo_url ?? null,
+      city: prof?.city ?? null,
+      sampleMenuPath: qrInfo?.path ?? null,
+      qrDataUrl: qrInfo?.dataUrl ?? null,
+    };
+  });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ShowcaseSeedPanel existingDemoCount={existingDemoCount} />
       <OrganizationsTable rows={rows} controlsReady={controlsReady} />
     </div>
