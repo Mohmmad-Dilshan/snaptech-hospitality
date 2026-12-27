@@ -197,8 +197,9 @@ export async function deletePlatformUserAction(
   });
 
   revalidateUserAdminPaths();
+  const emailSuffix = targetProfile?.email ? ` (${targetProfile.email})` : "";
   return {
     ok: true,
-    message: `Deleted user account${targetProfile?.email ? ` (${targetProfile.email})` : ""}.`,
+    message: `Deleted user account${emailSuffix}.`,
   };
 }
