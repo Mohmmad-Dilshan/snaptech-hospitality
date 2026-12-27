@@ -23,15 +23,17 @@ import { CUSTOMER_COPY, type CustomerLang } from "@/lib/i18n/customer";
 import { DietaryMark } from "@/components/shared/dietary-mark";
 import { DishDetailModal } from "@/components/customer/dish-detail-modal";
 import { QuickServiceBar } from "@/components/customer/quick-service-bar";
-import {
-  OrderTrackerCard,
-  type TrackedOrder,
-} from "@/components/customer/order-tracker-card";
+import { type TrackedOrder } from "@/components/customer/order-tracker-card";
+import { MultiOrderTracker } from "@/components/customer/multi-order-tracker";
 import {
   buildOrderedCategoryNames,
   groupItemsByCategory,
 } from "@/modules/menu/categories";
 import { computeDiscountInfo } from "@/modules/menu/offers";
+import {
+  addTrackedOrderNumber,
+  parseStoredOrderNumbers,
+} from "@/modules/orders/tracked-orders";
 
 export interface PublicMenuItem {
   id: string;
@@ -59,6 +61,26 @@ interface CustomerMenuCartProps {
 
 function getOrderStorageKey(token: string): string {
   return `snaptech_active_order_${token.slice(0, 16)}`;
+}
+
+function getOrdersStorageKey(token: string): string {
+  return `snaptech_active_orders_${token.slice(0, 16)}`;
+}
+
+function persistOrderNumbers(token: string, orderNumbers: readonly string[]): void {
+  try {
+    if (orderNumbers.length === 0) {
+      globalThis.localStorage.removeItem(getOrdersStorageKey(token));
+    } else {
+      globalThis.localStorage.setItem(
+        getOrdersStorageKey(token),
+        JSON.stringify(orderNumbers),
+      );
+    }
+    globalThis.localStorage.removeItem(getOrderStorageKey(token));
+  } catch {
+    // Ignore storage quota/privacy restrictions.
+  }
 }
 
 function getCartStorageKey(token: string): string {
@@ -185,23 +207,33 @@ export function CustomerMenuCart({
   const [customerPhone, setCustomerPhone] = useState("");
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [trackedOrder, setTrackedOrder] = useState<TrackedOrder | null>(null);
-  const [orderOverrideNo, setOrderOverrideNo] = useState<string | null | undefined>(undefined);
+  const [trackedOrders, setTrackedOrders] = useState<TrackedOrder[]>([]);
+  const [trackerOpen, setTrackerOpen] = useState(false);
+  const [orderOverrideNos, setOrderOverrideNos] = useState<string[] | undefined>(undefined);
   const [loadingSavedOrder, setLoadingSavedOrder] = useState(false);
 
-  const storedOrderNo = useSyncExternalStore(
+  const storedOrdersJson = useSyncExternalStore(
     () => () => {},
     () => {
       try {
-        const stored = globalThis.localStorage.getItem(getOrderStorageKey(token));
-        return stored && /^ORD-[A-Z0-9]{4,12}$/.test(stored) ? stored : null;
+        const listRaw = globalThis.localStorage.getItem(getOrdersStorageKey(token));
+        const legacyRaw = globalThis.localStorage.getItem(getOrderStorageKey(token));
+        return JSON.stringify(parseStoredOrderNumbers(listRaw, legacyRaw));
       } catch {
-        return null;
+        return "[]";
       }
     },
-    () => null,
+    () => "[]",
   );
-  const savedOrderNo = orderOverrideNo === undefined ? storedOrderNo : orderOverrideNo;
+  const storedOrderNumbers = useMemo<string[]>(() => {
+    try {
+      const parsed: unknown = JSON.parse(storedOrdersJson);
+      return Array.isArray(parsed) ? (parsed as string[]) : [];
+    } catch {
+      return [];
+    }
+  }, [storedOrdersJson]);
+  const savedOrderNumbers = orderOverrideNos ?? storedOrderNumbers;
 
   const updateCart = (next: Record<string, number>) => {
     setCartOverride(next);
@@ -331,30 +363,75 @@ export function CustomerMenuCart({
   };
 
   const openSavedOrderTracker = async () => {
-    if (!savedOrderNo) return;
+    if (savedOrderNumbers.length === 0) return;
     setLoadingSavedOrder(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ token, orderNumber: savedOrderNo });
+      const qs = new URLSearchParams({
+        token,
+        orderNumbers: savedOrderNumbers.join(","),
+      });
       const res = await fetch(`/api/customer/orders/status?${qs.toString()}`, {
         cache: "no-store",
       });
       const data = await res.json();
-      if (!res.ok || !data?.order) {
-        setOrderOverrideNo(null);
-        try {
-          globalThis.localStorage.removeItem(getOrderStorageKey(token));
-        } catch {
-          // ignore
-        }
-        setError(data?.error?.message ?? "Active order could not be loaded.");
+      if (!res.ok || !Array.isArray(data?.orders)) {
+        setError(data?.error?.message ?? "Active orders could not be loaded.");
         return;
       }
-      setTrackedOrder(data.order as TrackedOrder);
+      const fetched = data.orders as TrackedOrder[];
+      if (fetched.length === 0) {
+        setOrderOverrideNos([]);
+        persistOrderNumbers(token, []);
+        setError("Active orders could not be found.");
+        return;
+      }
+      const validNumbers = fetched.map((o) => o.orderNumber);
+      setTrackedOrders(fetched);
+      setOrderOverrideNos(validNumbers);
+      persistOrderNumbers(token, validNumbers);
+      setTrackerOpen(true);
     } catch {
       setError("Network error while loading your order status.");
     } finally {
       setLoadingSavedOrder(false);
+    }
+  };
+
+  const fetchPreviousOrdersAfterCreate = async (
+    nextOrder: TrackedOrder,
+    previousNumbers: readonly string[],
+  ) => {
+    if (previousNumbers.length === 0) return;
+    try {
+      const qs = new URLSearchParams({
+        token,
+        orderNumbers: previousNumbers.join(","),
+      });
+      const res = await fetch(`/api/customer/orders/status?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data?.orders)) return;
+      const older = (data.orders as TrackedOrder[]).filter(
+        (o) => o.orderNumber !== nextOrder.orderNumber,
+      );
+      if (older.length > 0) {
+        setTrackedOrders((current) => {
+          const head =
+            current.find((o) => o.orderNumber === nextOrder.orderNumber) ?? nextOrder;
+          const seen = new Set<string>([head.orderNumber]);
+          const merged: TrackedOrder[] = [head];
+          for (const item of [...current, ...older]) {
+            if (seen.has(item.orderNumber)) continue;
+            seen.add(item.orderNumber);
+            merged.push(item);
+          }
+          return merged;
+        });
+      }
+    } catch {
+      // Keep showing the newly placed order if background fetch fails.
     }
   };
 
@@ -390,13 +467,29 @@ export function CustomerMenuCart({
         return;
       }
       const nextOrder = data.order as TrackedOrder;
-      setTrackedOrder(nextOrder);
-      setOrderOverrideNo(nextOrder.orderNumber);
-      try {
-        globalThis.localStorage.setItem(getOrderStorageKey(token), nextOrder.orderNumber);
-      } catch {
-        // ignore storage errors
+      const previousNumbers = savedOrderNumbers.filter(
+        (no) => no !== nextOrder.orderNumber,
+      );
+      const nextNumbers = addTrackedOrderNumber(
+        savedOrderNumbers,
+        nextOrder.orderNumber,
+      );
+      setOrderOverrideNos(nextNumbers);
+      persistOrderNumbers(token, nextNumbers);
+
+      const loadedSet = new Set(trackedOrders.map((o) => o.orderNumber));
+      const nextList = [
+        nextOrder,
+        ...trackedOrders.filter((o) => o.orderNumber !== nextOrder.orderNumber),
+      ];
+      setTrackedOrders(nextList);
+      setTrackerOpen(true);
+
+      const missingOlder = previousNumbers.filter((no) => !loadedSet.has(no));
+      if (missingOlder.length > 0) {
+        void fetchPreviousOrdersAfterCreate(nextOrder, missingOlder);
       }
+
       updateCart({});
       setNotes("");
       setCartOpen(false);
@@ -420,17 +513,21 @@ export function CustomerMenuCart({
     </div>
   );
 
-  if (trackedOrder) {
+  if (trackerOpen && trackedOrders.length > 0) {
     return (
       <div className="space-y-3">
         {langToggle}
-        <OrderTrackerCard
+        <MultiOrderTracker
           token={token}
-          initialOrder={trackedOrder}
+          orders={trackedOrders}
+          orderNumbers={savedOrderNumbers}
           tableLabel={tableLabel}
           lang={lang}
           onlinePaymentsEnabled={onlinePaymentsEnabled}
-          onOrderMore={() => setTrackedOrder(null)}
+          onOrdersSynced={(nextOrders) => {
+            setTrackedOrders(nextOrders);
+          }}
+          onOrderMore={() => setTrackerOpen(false)}
         />
       </div>
     );
@@ -439,18 +536,32 @@ export function CustomerMenuCart({
   const hasActiveFilters =
     Boolean(search.trim()) || category !== "All" || vegOnly || offersOnly;
 
+  const savedOrderCount = savedOrderNumbers.length;
+  const bannerTitle =
+    savedOrderCount > 1
+      ? copy.ordersPlaced(savedOrderCount)
+      : copy.activeOrderPlaced;
+  const bannerAction =
+    savedOrderCount > 1
+      ? copy.trackAllOrders(savedOrderCount)
+      : copy.trackOrder;
+  const bannerSubtitle = savedOrderNumbers.slice(0, 3).join(" · ");
+  const bannerOverflow =
+    savedOrderCount > 3 ? ` +${savedOrderCount - 3}` : "";
+
   return (
     <div className="space-y-4 pb-32">
       {/* Optional quick service bar */}
       {showQuickService && <QuickServiceBar token={token} lang={lang} />}
 
-      {/* Return-to-active-order banner */}
-      {savedOrderNo && (
+      {/* Return-to-active-orders banner */}
+      {savedOrderCount > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-soft px-4 py-3">
           <div className="min-w-0">
-            <p className="text-xs font-bold text-primary">{copy.activeOrderPlaced}</p>
+            <p className="text-xs font-bold text-primary">{bannerTitle}</p>
             <p className="truncate font-mono text-[11px] font-semibold text-foreground">
-              {savedOrderNo}
+              {bannerSubtitle}
+              {bannerOverflow}
             </p>
           </div>
           <button
@@ -459,7 +570,7 @@ export function CustomerMenuCart({
             onClick={() => void openSavedOrderTracker()}
             className="btn-primary !h-8 shrink-0 !px-3 !text-xs"
           >
-            {loadingSavedOrder ? copy.sending : copy.trackOrder}
+            {loadingSavedOrder ? copy.sending : bannerAction}
           </button>
         </div>
       )}
