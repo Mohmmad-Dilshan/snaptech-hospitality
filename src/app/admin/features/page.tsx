@@ -16,38 +16,39 @@ function FeaturesContent() {
       activeHref="/admin/features"
     >
       {async () => {
-        const { flags, migrationReady } = await getPlatformFeatureFlagsWithStatus();
-
-        let upgradeRequests: UpgradeRequestRow[] = [];
-        if (migrationReady) {
-          const admin = createSupabaseAdminClient();
-          const { data } = await admin
+        const admin = createSupabaseAdminClient();
+        const [{ flags, migrationReady }, upgradesRes] = await Promise.all([
+          getPlatformFeatureFlagsWithStatus(),
+          admin
             .from("plan_upgrade_requests")
             .select(
               "id, organization_id, requested_plan_code, status, note, created_at, organizations(name, plan_code)",
             )
             .order("created_at", { ascending: false })
-            .limit(50);
+            .limit(50),
+        ]);
 
-          upgradeRequests = (data ?? []).map((row) => {
-            const orgRel = row.organizations as
-              | { name?: string; plan_code?: string }
-              | { name?: string; plan_code?: string }[]
-              | null
-              | undefined;
-            const org = Array.isArray(orgRel) ? orgRel[0] : orgRel;
-            return {
-              id: row.id,
-              organizationId: row.organization_id,
-              organizationName: org?.name ?? "Unknown business",
-              currentPlanCode: org?.plan_code ?? "free",
-              requestedPlanCode: row.requested_plan_code,
-              status: row.status,
-              note: row.note ?? null,
-              createdAt: row.created_at,
-            };
-          });
-        }
+        const upgradeRequests: UpgradeRequestRow[] =
+          migrationReady && !upgradesRes.error
+            ? (upgradesRes.data ?? []).map((row) => {
+                const orgRel = row.organizations as
+                  | { name?: string; plan_code?: string }
+                  | { name?: string; plan_code?: string }[]
+                  | null
+                  | undefined;
+                const org = Array.isArray(orgRel) ? orgRel[0] : orgRel;
+                return {
+                  id: row.id,
+                  organizationId: row.organization_id,
+                  organizationName: org?.name ?? "Unknown business",
+                  currentPlanCode: org?.plan_code ?? "free",
+                  requestedPlanCode: row.requested_plan_code,
+                  status: row.status,
+                  note: row.note ?? null,
+                  createdAt: row.created_at,
+                };
+              })
+            : [];
 
         return (
           <FeatureFlagsPanel
