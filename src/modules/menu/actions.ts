@@ -457,3 +457,209 @@ export async function deleteMenuItemAction(
   revalidatePath("/customer");
   return { ok: true, message: "Item deleted from menu." };
 }
+
+const categoryNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Category name must be at least 2 characters.")
+  .max(60, "Category name must be 60 characters or fewer.");
+
+function revalidateMenuPaths(): void {
+  revalidatePath("/dashboard/menu");
+  revalidatePath("/customer");
+}
+
+export async function createMenuCategoryAction(rawName: string): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId || !ctx.outletId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const parsed = categoryNameSchema.safeParse(rawName);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid category name." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const existing = await supabase
+    .from("menu_categories")
+    .select("id")
+    .eq("organization_id", ctx.organizationId)
+    .ilike("name", parsed.data)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing.data) {
+    return { ok: false, message: `Category "${parsed.data}" already exists.` };
+  }
+
+  const resolved = await resolveCategoryId(
+    supabase,
+    ctx.organizationId,
+    ctx.outletId,
+    ctx.userId,
+    parsed.data,
+  );
+  if (resolved.error || !resolved.categoryId) {
+    return { ok: false, message: resolved.error ?? "Could not create category." };
+  }
+
+  // Place newly created category at the end of the current order.
+  const { count } = await supabase
+    .from("menu_categories")
+    .select("id", { head: true, count: "exact" })
+    .eq("organization_id", ctx.organizationId);
+
+  if (typeof count === "number" && count > 1) {
+    await supabase
+      .from("menu_categories")
+      .update({ sort_order: count - 1 })
+      .eq("id", resolved.categoryId)
+      .eq("organization_id", ctx.organizationId);
+  }
+
+  revalidateMenuPaths();
+  return { ok: true, message: `Category "${parsed.data}" added.` };
+}
+
+export async function renameMenuCategoryAction(
+  categoryId: string,
+  rawName: string,
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const parsed = categoryNameSchema.safeParse(rawName);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid category name." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const duplicate = await supabase
+    .from("menu_categories")
+    .select("id")
+    .eq("organization_id", ctx.organizationId)
+    .ilike("name", parsed.data)
+    .neq("id", categoryId)
+    .limit(1)
+    .maybeSingle();
+
+  if (duplicate.data) {
+    return { ok: false, message: `Another category is already named "${parsed.data}".` };
+  }
+
+  const { error } = await supabase
+    .from("menu_categories")
+    .update({ name: parsed.data })
+    .eq("id", categoryId)
+    .eq("organization_id", ctx.organizationId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidateMenuPaths();
+  return { ok: true, message: `Renamed to "${parsed.data}".` };
+}
+
+export async function toggleMenuCategoryActiveAction(
+  categoryId: string,
+  nextActive: boolean,
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("menu_categories")
+    .update({ is_active: nextActive })
+    .eq("id", categoryId)
+    .eq("organization_id", ctx.organizationId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidateMenuPaths();
+  return {
+    ok: true,
+    message: nextActive ? "Category visible on QR menu." : "Category hidden from QR menu.",
+  };
+}
+
+export async function reorderMenuCategoriesAction(
+  orderedCategoryIds: readonly string[],
+): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const cleanIds = orderedCategoryIds
+    .filter((id) => typeof id === "string" && id.length > 0)
+    .slice(0, 100);
+  if (cleanIds.length === 0) {
+    return { ok: false, message: "No categories to reorder." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const updates = cleanIds.map((id, idx) =>
+    supabase
+      .from("menu_categories")
+      .update({ sort_order: idx })
+      .eq("id", id)
+      .eq("organization_id", ctx.organizationId),
+  );
+
+  const results = await Promise.all(updates);
+  const failed = results.find((res) => res.error);
+  if (failed?.error) {
+    return { ok: false, message: failed.error.message };
+  }
+
+  revalidateMenuPaths();
+  return { ok: true, message: "Category order updated." };
+}
+
+export async function deleteMenuCategoryAction(categoryId: string): Promise<ActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { count, error: countErr } = await supabase
+    .from("menu_items")
+    .select("id", { head: true, count: "exact" })
+    .eq("category_id", categoryId)
+    .eq("organization_id", ctx.organizationId);
+
+  if (countErr) {
+    return { ok: false, message: countErr.message };
+  }
+  if ((count ?? 0) > 0) {
+    const noun = count === 1 ? "dish" : "dishes";
+    return {
+      ok: false,
+      message: `Cannot delete: move or delete the ${count} ${noun} inside this category first.`,
+    };
+  }
+
+  const { error } = await supabase
+    .from("menu_categories")
+    .delete()
+    .eq("id", categoryId)
+    .eq("organization_id", ctx.organizationId);
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  revalidateMenuPaths();
+  return { ok: true, message: "Empty category deleted." };
+}
+

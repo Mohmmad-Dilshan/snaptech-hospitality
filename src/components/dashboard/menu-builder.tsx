@@ -5,6 +5,8 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Layers,
+  LayoutGrid,
   Loader2,
   Plus,
   RotateCcw,
@@ -18,6 +20,10 @@ import {
   SUGGESTED_CATEGORIES,
 } from "@/components/dashboard/menu-item-form-fields";
 import { MenuItemCard } from "@/components/dashboard/menu-item-card";
+import {
+  buildOrderedCategoryNames,
+  groupItemsByCategory,
+} from "@/modules/menu/categories";
 import { computeDiscountInfo } from "@/modules/menu/offers";
 import {
   bulkSetMenuAvailabilityAction,
@@ -35,6 +41,8 @@ export interface LiveMenuItemRow {
   name: string;
   description: string | null;
   categoryName: string;
+  categorySortOrder?: number;
+  categoryIsActive?: boolean;
   basePriceMinorUnits: number;
   compareAtPriceMinorUnits: number | null;
   dietaryType: string;
@@ -138,7 +146,13 @@ function feedbackClass(ok: boolean): string {
     : "border-warning/30 bg-warning/10 text-foreground";
 }
 
-export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
+export function MenuBuilder({
+  items,
+  extraCategories = [],
+}: Readonly<{
+  items: LiveMenuItemRow[];
+  extraCategories?: readonly string[];
+}>) {
   const formRef = useRef<HTMLFormElement | null>(null);
   const [busy, startTransition] = useTransition();
   const [showAddForm, setShowAddForm] = useState(items.length === 0);
@@ -147,6 +161,10 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>("all");
   const [sortBy, setSortBy] = useState<SortKey>("newest");
+  const [groupByCategory, setGroupByCategory] = useState(true);
+  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const [photoBusy, setPhotoBusy] = useState(false);
   const [editPhotoBusy, setEditPhotoBusy] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -169,17 +187,19 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
     initialState,
   );
 
-  const categories = useMemo(() => {
-    const unique = Array.from(new Set(items.map((i) => i.categoryName))).sort((a, b) =>
-      a.localeCompare(b),
-    );
-    return ["All", ...unique];
-  }, [items]);
+  const orderedCategories = useMemo(
+    () => buildOrderedCategoryNames(items),
+    [items],
+  );
 
   const categorySuggestions = useMemo(() => {
-    const merged = new Set([...SUGGESTED_CATEGORIES, ...items.map((i) => i.categoryName)]);
+    const merged = new Set([
+      ...SUGGESTED_CATEGORIES,
+      ...extraCategories,
+      ...items.map((i) => i.categoryName),
+    ]);
     return Array.from(merged).sort((a, b) => a.localeCompare(b));
-  }, [items]);
+  }, [items, extraCategories]);
 
   const counts = useMemo(() => {
     const available = items.filter((i) => i.isAvailable).length;
@@ -200,6 +220,23 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
     );
     return sortMenuItems(matched, sortBy);
   }, [items, query, categoryFilter, statusFilter, dietaryFilter, sortBy]);
+
+  const groupedFiltered = useMemo(
+    () => groupItemsByCategory(filtered),
+    [filtered],
+  );
+
+  const toggleCategoryCollapse = (name: string) => {
+    setCollapsedCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) {
+        next.delete(name);
+      } else {
+        next.add(name);
+      }
+      return next;
+    });
+  };
 
   const hasFilters =
     Boolean(query.trim()) ||
@@ -406,6 +443,25 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
 
             <button
               type="button"
+              onClick={() => setGroupByCategory((prev) => !prev)}
+              aria-pressed={groupByCategory}
+              title="Toggle category-grouped view vs flat grid"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                groupByCategory
+                  ? "border-primary bg-primary-soft text-primary"
+                  : "border-border bg-surface text-muted hover:text-foreground"
+              }`}
+            >
+              {groupByCategory ? (
+                <Layers className="h-3.5 w-3.5" />
+              ) : (
+                <LayoutGrid className="h-3.5 w-3.5" />
+              )}
+              <span>{groupByCategory ? "Grouped" : "Flat"}</span>
+            </button>
+
+            <button
+              type="button"
               disabled={filtered.length === 0}
               onClick={handleExportCsv}
               className="btn-secondary !h-8 !px-3 !text-xs disabled:opacity-50"
@@ -484,71 +540,131 @@ export function MenuBuilder({ items }: Readonly<{ items: LiveMenuItemRow[] }>) {
           )}
         </div>
 
-        {/* Category pills */}
-        {categories.length > 2 && (
+        {/* Category pills with dish counts, sorted by Categories tab order */}
+        {orderedCategories.length > 1 && (
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            {categories.map((cat) => (
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("All")}
+              className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                categoryFilter === "All"
+                  ? "bg-foreground text-white"
+                  : "border border-border bg-surface text-muted hover:text-foreground"
+              }`}
+            >
+              All · {items.length}
+            </button>
+            {orderedCategories.map((cat) => (
               <button
-                key={cat}
+                key={cat.name}
                 type="button"
-                onClick={() => setCategoryFilter(cat)}
+                onClick={() => setCategoryFilter(cat.name)}
                 className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                  categoryFilter === cat
+                  categoryFilter === cat.name
                     ? "bg-foreground text-white"
                     : "border border-border bg-surface text-muted hover:text-foreground"
                 }`}
               >
-                {cat}
+                {cat.name} · {cat.count}
               </button>
             ))}
           </div>
         )}
 
-        {filtered.length === 0 ? (
-          <div className="py-10 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-subtle text-muted">
-              <UtensilsCrossed className="h-5 w-5" />
+        {(() => {
+          if (filtered.length === 0) {
+            return (
+              <div className="py-10 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-subtle text-muted">
+                  <UtensilsCrossed className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-sm font-semibold text-foreground">
+                  {items.length === 0 ? "No menu items yet" : "No matching dishes"}
+                </p>
+                <p className="mt-1 text-xs text-muted">
+                  {items.length === 0
+                    ? "Add your first dish or drink using the form above."
+                    : "Try clearing your search or switching filters."}
+                </p>
+              </div>
+            );
+          }
+
+          const renderCard = (item: LiveMenuItemRow) => (
+            <MenuItemCard
+              key={item.id}
+              item={item}
+              busy={busy}
+              onToggleAvailable={(target) =>
+                runAction(() =>
+                  toggleMenuItemAvailabilityAction(target.id, !target.isAvailable),
+                )
+              }
+              onToggleFeatured={(target) =>
+                runAction(() =>
+                  toggleMenuItemFeaturedAction(target.id, !target.isFeatured),
+                )
+              }
+              onDuplicate={(target) =>
+                runAction(() => duplicateMenuItemAction(target.id))
+              }
+              onEdit={(target) => {
+                setEditMessage(null);
+                setEditingItem(target);
+              }}
+              onDelete={(target) =>
+                runAction(() => deleteMenuItemAction(target.id))
+              }
+            />
+          );
+
+          if (!groupByCategory || categoryFilter !== "All") {
+            return <div className="grid gap-3.5 sm:grid-cols-2">{filtered.map(renderCard)}</div>;
+          }
+
+          return (
+            <div className="space-y-5">
+              {groupedFiltered.map((group) => {
+                const isCollapsed = collapsedCategories.has(group.name) && !query.trim();
+                const isHiddenCategory = group.items.some((i) => i.categoryIsActive === false);
+                return (
+                  <section key={group.name} className="space-y-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleCategoryCollapse(group.name)}
+                      aria-expanded={!isCollapsed}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/60 px-3.5 py-2 text-left transition-colors hover:bg-surface-subtle"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                          {group.name}
+                        </h3>
+                        <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-bold text-muted tabular-nums border border-border/60">
+                          {group.items.length}
+                        </span>
+                        {isHiddenCategory && (
+                          <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-foreground">
+                            Hidden on QR
+                          </span>
+                        )}
+                      </div>
+                      {isCollapsed ? (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
+                      ) : (
+                        <ChevronUp className="h-4 w-4 shrink-0 text-muted" />
+                      )}
+                    </button>
+                    {!isCollapsed && (
+                      <div className="grid gap-3.5 sm:grid-cols-2">
+                        {group.items.map(renderCard)}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </div>
-            <p className="mt-3 text-sm font-semibold text-foreground">
-              {items.length === 0 ? "No menu items yet" : "No matching dishes"}
-            </p>
-            <p className="mt-1 text-xs text-muted">
-              {items.length === 0
-                ? "Add your first dish or drink using the form above."
-                : "Try clearing your search or switching filters."}
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {filtered.map((item) => (
-              <MenuItemCard
-                key={item.id}
-                item={item}
-                busy={busy}
-                onToggleAvailable={(target) =>
-                  runAction(() =>
-                    toggleMenuItemAvailabilityAction(target.id, !target.isAvailable),
-                  )
-                }
-                onToggleFeatured={(target) =>
-                  runAction(() =>
-                    toggleMenuItemFeaturedAction(target.id, !target.isFeatured),
-                  )
-                }
-                onDuplicate={(target) =>
-                  runAction(() => duplicateMenuItemAction(target.id))
-                }
-                onEdit={(target) => {
-                  setEditMessage(null);
-                  setEditingItem(target);
-                }}
-                onDelete={(target) =>
-                  runAction(() => deleteMenuItemAction(target.id))
-                }
-              />
-            ))}
-          </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* Edit Modal */}

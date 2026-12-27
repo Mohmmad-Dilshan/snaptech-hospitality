@@ -7,8 +7,25 @@ import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 
+import { type MenuCategorySummary, sortMenuCategories } from "@/modules/menu/categories";
+
+type RawCategoryRow = {
+  id: string;
+  name: string;
+  sort_order?: number | null;
+  is_active?: boolean | null;
+};
+
+type RawCategoryRel = {
+  id?: string;
+  name?: string;
+  sort_order?: number | null;
+  is_active?: boolean | null;
+};
+
 type RawMenuRow = {
   id: string;
+  category_id?: string | null;
   name: string;
   description?: string | null;
   base_price_minor_units: number | string;
@@ -20,7 +37,7 @@ type RawMenuRow = {
   is_featured?: boolean | null;
   image_url: string | null;
   is_available: boolean;
-  menu_categories?: { name?: string } | { name?: string }[] | null;
+  menu_categories?: RawCategoryRel | RawCategoryRel[] | null;
 };
 
 async function MenuLiveContent() {
@@ -46,14 +63,20 @@ async function MenuLiveContent() {
   }
 
   const supabase = await createSupabaseServerClient();
-  const [fullQuery, brandingQuery] = await Promise.all([
+  const [fullQuery, categoriesQuery, brandingQuery] = await Promise.all([
     supabase
       .from("menu_items")
       .select(
-        "id, name, description, base_price_minor_units, compare_at_price_minor_units, dietary_type, tax_rate_basis_points, prep_time_minutes, badge_label, is_featured, image_url, is_available, menu_categories(name)",
+        "id, category_id, name, description, base_price_minor_units, compare_at_price_minor_units, dietary_type, tax_rate_basis_points, prep_time_minutes, badge_label, is_featured, image_url, is_available, menu_categories(id, name, sort_order, is_active)",
       )
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("menu_categories")
+      .select("id, name, sort_order, is_active")
+      .eq("organization_id", ctx.organizationId)
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true }),
     supabase
       .from("business_profiles")
       .select(
@@ -70,7 +93,7 @@ async function MenuLiveContent() {
     const fallbackQuery = await supabase
       .from("menu_items")
       .select(
-        "id, name, description, base_price_minor_units, dietary_type, tax_rate_basis_points, prep_time_minutes, is_featured, image_url, is_available, menu_categories(name)",
+        "id, category_id, name, description, base_price_minor_units, dietary_type, tax_rate_basis_points, prep_time_minutes, is_featured, image_url, is_available, menu_categories(id, name, sort_order, is_active)",
       )
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: false });
@@ -79,16 +102,22 @@ async function MenuLiveContent() {
 
   const branding = brandingQuery.error ? null : brandingQuery.data;
 
+  const itemCountByCategory = new Map<string, number>();
   const items: LiveMenuItemRow[] = rawRows.map((row) => {
-    const catRel = row.menu_categories;
-    const catName = Array.isArray(catRel)
-      ? catRel[0]?.name ?? "General"
-      : catRel?.name ?? "General";
+    const catRel = Array.isArray(row.menu_categories)
+      ? row.menu_categories[0]
+      : row.menu_categories;
+    const catId = row.category_id ?? catRel?.id ?? null;
+    if (catId) {
+      itemCountByCategory.set(catId, (itemCountByCategory.get(catId) ?? 0) + 1);
+    }
     return {
       id: row.id,
       name: row.name,
       description: row.description ?? null,
-      categoryName: catName,
+      categoryName: catRel?.name ?? "General",
+      categorySortOrder: Number(catRel?.sort_order ?? 0),
+      categoryIsActive: catRel?.is_active !== false,
       basePriceMinorUnits: Number(row.base_price_minor_units),
       compareAtPriceMinorUnits:
         row.compare_at_price_minor_units != null
@@ -104,6 +133,17 @@ async function MenuLiveContent() {
     };
   });
 
+  const rawCategories = (categoriesQuery.error ? [] : (categoriesQuery.data ?? [])) as RawCategoryRow[];
+  const categories: MenuCategorySummary[] = sortMenuCategories(
+    rawCategories.map((cat) => ({
+      id: cat.id,
+      name: cat.name,
+      sortOrder: Number(cat.sort_order ?? 0),
+      isActive: cat.is_active !== false,
+      itemCount: itemCountByCategory.get(cat.id) ?? 0,
+    })),
+  );
+
   return (
     <MenuWorkspace
       businessName={ctx.organizationName ?? "Your Venue"}
@@ -118,6 +158,7 @@ async function MenuLiveContent() {
         facebookUrl: branding?.facebook_url ?? null,
       }}
       items={items}
+      categories={categories}
     />
   );
 }

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
+  ChevronDown,
   ChevronUp,
   Clock,
   Globe,
@@ -26,6 +27,10 @@ import {
   OrderTrackerCard,
   type TrackedOrder,
 } from "@/components/customer/order-tracker-card";
+import {
+  buildOrderedCategoryNames,
+  groupItemsByCategory,
+} from "@/modules/menu/categories";
 import { computeDiscountInfo } from "@/modules/menu/offers";
 
 export interface PublicMenuItem {
@@ -33,6 +38,7 @@ export interface PublicMenuItem {
   name: string;
   description: string | null;
   categoryName: string;
+  categorySortOrder?: number;
   basePriceMinorUnits: number;
   compareAtPriceMinorUnits: number | null;
   taxRateBasisPoints: number;
@@ -153,6 +159,9 @@ export function CustomerMenuCart({
   const [offersOnly, setOffersOnly] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedDish, setSelectedDish] = useState<PublicMenuItem | null>(null);
+  const [collapsedCategories, setCollapsedCategories] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   const [cartOverride, setCartOverride] = useState<Record<string, number> | null>(null);
   const storedCartRaw = useSyncExternalStore(
@@ -210,12 +219,10 @@ export function CustomerMenuCart({
     updateCart(copyCart);
   };
 
-  const categories = useMemo(() => {
-    const unique = Array.from(new Set(items.map((i) => i.categoryName))).sort((a, b) =>
-      a.localeCompare(b),
-    );
-    return ["All", ...unique];
-  }, [items]);
+  const orderedCategories = useMemo(
+    () => buildOrderedCategoryNames(items),
+    [items],
+  );
 
   const featuredOrOfferItems = useMemo(
     () =>
@@ -257,6 +264,23 @@ export function CustomerMenuCart({
       return true;
     });
   }, [items, search, category, vegOnly, offersOnly]);
+
+  const groupedItems = useMemo(
+    () => groupItemsByCategory(filteredItems),
+    [filteredItems],
+  );
+
+  const toggleCategoryCollapse = (name: string) => {
+    setCollapsedCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) {
+        next.delete(name);
+      } else {
+        next.add(name);
+      }
+      return next;
+    });
+  };
 
   const cartItems = useMemo(
     () =>
@@ -577,21 +601,35 @@ export function CustomerMenuCart({
               {copy.offers}
             </button>
           )}
-          {categories.length > 2 &&
-            categories.map((cat) => (
+          {orderedCategories.length > 1 && (
+            <>
               <button
-                key={cat}
                 type="button"
-                onClick={() => setCategory(cat)}
+                onClick={() => setCategory("All")}
                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                  category === cat
+                  category === "All"
                     ? "bg-foreground text-white"
                     : "border border-border bg-surface text-muted hover:text-foreground"
                 }`}
               >
-                {cat === "All" ? copy.all : cat}
+                {copy.all} · {items.length}
               </button>
-            ))}
+              {orderedCategories.map((cat) => (
+                <button
+                  key={cat.name}
+                  type="button"
+                  onClick={() => setCategory(cat.name)}
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    category === cat.name
+                      ? "bg-foreground text-white"
+                      : "border border-border bg-surface text-muted hover:text-foreground"
+                  }`}
+                >
+                  {cat.name} · {cat.count}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       </div>
 
@@ -620,99 +658,132 @@ export function CustomerMenuCart({
           )}
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredItems.map((item) => {
-            const qty = cart[item.id] ?? 0;
-            const discount = computeDiscountInfo(
-              item.basePriceMinorUnits,
-              item.compareAtPriceMinorUnits,
-            );
+        <div className="space-y-5">
+          {groupedItems.map((group) => {
+            const isCollapsed =
+              collapsedCategories.has(group.name) &&
+              !search.trim() &&
+              category === "All";
             return (
-              <div
-                key={item.id}
-                className="flex min-w-0 items-start gap-3.5 rounded-2xl border border-border bg-surface p-3.5 shadow-xs transition-colors hover:border-border-strong"
-              >
+              <section key={group.name} className="space-y-3">
                 <button
                   type="button"
-                  onClick={() => setSelectedDish(item)}
-                  className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-subtle"
+                  onClick={() => toggleCategoryCollapse(group.name)}
+                  aria-expanded={!isCollapsed}
+                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-border/80 bg-surface px-3.5 py-2.5 text-left shadow-2xs transition-colors hover:border-border-strong"
                 >
-                  {item.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={buildOptimizedCloudinaryUrl(item.imageUrl)}
-                      alt={item.name}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-muted/40">
-                      <ImageIcon className="h-6 w-6" />
-                    </div>
-                  )}
-                  {discount.hasDiscount && (
-                    <span className="absolute left-1.5 top-1.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
-                      {discount.discountPercent}% OFF
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-extrabold tracking-tight text-foreground">
+                      {group.name}
+                    </h2>
+                    <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-[11px] font-bold text-muted tabular-nums">
+                      {group.items.length}
                     </span>
+                  </div>
+                  {isCollapsed ? (
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted" />
+                  ) : (
+                    <ChevronUp className="h-4 w-4 shrink-0 text-muted" />
                   )}
                 </button>
 
-                <div className="flex min-h-24 min-w-0 flex-1 flex-col justify-between">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedDish(item)}
-                    className="w-full min-w-0 text-left"
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <DietaryMark type={item.dietaryType} />
-                      <h3 className="max-w-full truncate text-[15px] font-bold text-foreground">
-                        {item.name}
-                      </h3>
-                      {item.badgeLabel && (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                          {item.badgeLabel}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-muted">
-                      <span className="truncate">{item.categoryName}</span>
-                      <span>·</span>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums">
-                        <Clock className="h-3 w-3" />~{item.prepTimeMinutes} min
-                      </span>
-                    </p>
-                    {item.description && (
-                      <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
-                        {item.description}
-                      </p>
-                    )}
-                  </button>
+                {!isCollapsed && (
+                  <div className="space-y-3">
+                    {group.items.map((item) => {
+                      const qty = cart[item.id] ?? 0;
+                      const discount = computeDiscountInfo(
+                        item.basePriceMinorUnits,
+                        item.compareAtPriceMinorUnits,
+                      );
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex min-w-0 items-start gap-3.5 rounded-2xl border border-border bg-surface p-3.5 shadow-xs transition-colors hover:border-border-strong"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedDish(item)}
+                            className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-subtle"
+                          >
+                            {item.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={buildOptimizedCloudinaryUrl(item.imageUrl)}
+                                alt={item.name}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-muted/40">
+                                <ImageIcon className="h-6 w-6" />
+                              </div>
+                            )}
+                            {discount.hasDiscount && (
+                              <span className="absolute left-1.5 top-1.5 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-xs">
+                                {discount.discountPercent}% OFF
+                              </span>
+                            )}
+                          </button>
 
-                  <div className="mt-2.5 flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
-                      <span className="text-[15px] font-extrabold text-foreground">
-                        {formatPriceShort(item.basePriceMinorUnits)}
-                      </span>
-                      {discount.hasDiscount && item.compareAtPriceMinorUnits != null && (
-                        <>
-                          <span className="text-xs text-muted line-through">
-                            {formatPriceShort(item.compareAtPriceMinorUnits)}
-                          </span>
-                          <span className="text-[10px] font-bold text-success">
-                            {copy.saveChip(formatPriceShort(discount.savingsMinorUnits))}
-                          </span>
-                        </>
-                      )}
-                    </div>
+                          <div className="flex min-h-24 min-w-0 flex-1 flex-col justify-between">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedDish(item)}
+                              className="w-full min-w-0 text-left"
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <DietaryMark type={item.dietaryType} />
+                                <h3 className="max-w-full truncate text-[15px] font-bold text-foreground">
+                                  {item.name}
+                                </h3>
+                                {item.badgeLabel && (
+                                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                    {item.badgeLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-muted">
+                                <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums">
+                                  <Clock className="h-3 w-3" />~{item.prepTimeMinutes} min
+                                </span>
+                              </p>
+                              {item.description && (
+                                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted">
+                                  {item.description}
+                                </p>
+                              )}
+                            </button>
 
-                    <QtyControl
-                      item={item}
-                      qty={qty}
-                      addLabel={copy.add}
-                      onChange={changeQty}
-                    />
+                            <div className="mt-2.5 flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-baseline gap-1.5 tabular-nums">
+                                <span className="text-[15px] font-extrabold text-foreground">
+                                  {formatPriceShort(item.basePriceMinorUnits)}
+                                </span>
+                                {discount.hasDiscount && item.compareAtPriceMinorUnits != null && (
+                                  <>
+                                    <span className="text-xs text-muted line-through">
+                                      {formatPriceShort(item.compareAtPriceMinorUnits)}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-success">
+                                      {copy.saveChip(formatPriceShort(discount.savingsMinorUnits))}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+
+                              <QtyControl
+                                item={item}
+                                qty={qty}
+                                addLabel={copy.add}
+                                onChange={changeQty}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
-              </div>
+                )}
+              </section>
             );
           })}
         </div>
