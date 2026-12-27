@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   BedDouble,
   BookOpen,
@@ -25,8 +25,104 @@ import {
   downloadStandeePosterPng,
   printStandeeCards,
 } from "@/lib/qr/standee";
+import {
+  DEFAULT_STANDEE_THEME,
+  getStandeeTheme,
+  isStandeeThemeId,
+  STANDEE_THEMES,
+  type StandeeThemeId,
+} from "@/lib/qr/themes";
 import { getWifiSecurityLabel, type WifiSecurityMode } from "@/lib/qr/wifi";
 import type { QrResourceType } from "@/modules/qr/service";
+
+const THEME_STORAGE_KEY = "snaptech_qr_standee_theme";
+const THEME_CHANGE_EVENT = "snaptech-qr-theme-changed";
+
+function readStoredTheme(): StandeeThemeId {
+  if (typeof window === "undefined") return DEFAULT_STANDEE_THEME;
+  try {
+    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return isStandeeThemeId(raw) ? raw : DEFAULT_STANDEE_THEME;
+  } catch {
+    return DEFAULT_STANDEE_THEME;
+  }
+}
+
+function subscribeTheme(onChange: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener("storage", onChange);
+  window.addEventListener(THEME_CHANGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(THEME_CHANGE_EVENT, onChange);
+  };
+}
+
+export function useStandeeTheme(): [StandeeThemeId, (next: StandeeThemeId) => void] {
+  const themeId = useSyncExternalStore(
+    subscribeTheme,
+    readStoredTheme,
+    () => DEFAULT_STANDEE_THEME,
+  );
+
+  const setTheme = (next: StandeeThemeId) => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+      window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
+    } catch {
+      // Ignore storage errors in private mode.
+    }
+  };
+
+  return [themeId, setTheme];
+}
+
+export function QrThemePicker({
+  value,
+  onChange,
+}: Readonly<{
+  value: StandeeThemeId;
+  onChange: (next: StandeeThemeId) => void;
+}>) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+        Standee Design
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {STANDEE_THEMES.map((theme) => {
+          const active = theme.id === value;
+          return (
+            <button
+              key={theme.id}
+              type="button"
+              onClick={() => onChange(theme.id)}
+              aria-pressed={active}
+              title={theme.vibe}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
+                active
+                  ? "border-primary bg-primary-soft text-primary ring-1 ring-primary/20"
+                  : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
+              }`}
+            >
+              <span
+                className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-black/15"
+                style={{ background: theme.swatchHex }}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ background: theme.swatchAccentHex }}
+                />
+              </span>
+              <span>{theme.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 export interface QrWifiDetails {
   ssid: string;
@@ -158,36 +254,151 @@ export function QrStandeeCard({
   artifact,
   businessName,
   className = "",
+  showPicker = true,
 }: Readonly<{
   artifact: QrArtifactView;
   businessName?: string | null;
   className?: string;
+  showPicker?: boolean;
 }>) {
+  const [themeId, setThemeId] = useStandeeTheme();
+  const theme = getStandeeTheme(themeId);
   const meta = getQrTypeMeta(artifact.resourceType);
+  const isWifi = artifact.payloadKind === "wifi" && Boolean(artifact.wifiDetails);
+  const steps = isWifi ? ["Camera", "Scan", "Join"] : ["Camera", "Scan", "Order"];
+
   return (
-    <div
-      className={`mx-auto w-56 max-w-full shrink-0 rounded-2xl border-2 border-foreground/10 bg-white p-5 text-center shadow-sm ${className}`}
-    >
-      <div className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-primary">
-        {meta.tagline}
-      </div>
-      <div className="my-3 flex justify-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={artifact.pngDataUrl}
-          alt={`QR code for ${artifact.label}`}
-          className="h-40 w-40 max-w-full object-contain"
-        />
-      </div>
-      <div className="break-words text-base font-extrabold text-foreground">{artifact.label}</div>
-      {artifact.payloadKind === "wifi" && artifact.wifiDetails && (
-        <div className="mt-1 truncate text-[11px] font-semibold text-primary">
-          Network: {artifact.wifiDetails.ssid}
+    <div className={`mx-auto w-full max-w-[260px] shrink-0 space-y-3 ${className}`}>
+      <div
+        className="relative overflow-hidden rounded-[22px] pb-4 text-center shadow-lg transition-all"
+        style={{
+          background: `linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%)`,
+          border: `2px solid ${theme.cardBorder}`,
+        }}
+      >
+        {/* Ornamental inner frame on luxury dark themes */}
+        {theme.isDark && (
+          <div
+            className="pointer-events-none absolute inset-2 rounded-[15px]"
+            style={{ border: `1px solid ${theme.innerBorder}` }}
+          />
+        )}
+
+        {/* Header Band */}
+        <div
+          className="relative px-4 pb-4 pt-5"
+          style={{
+            background: theme.isDark
+              ? `radial-gradient(circle at 50% 0%, ${theme.accentSoft}, transparent 80%)`
+              : `linear-gradient(135deg, ${theme.headerStart}, ${theme.headerEnd})`,
+            borderRadius: theme.isDark ? undefined : "0 0 50% 50% / 0 0 16px 16px",
+          }}
+        >
+          <p
+            className="text-[8px] font-extrabold uppercase tracking-[0.22em]"
+            style={{ color: theme.isDark ? theme.accent : "rgba(255,255,255,0.86)" }}
+          >
+            Welcome to
+          </p>
+          <p
+            className="mt-0.5 truncate text-[15px] font-extrabold tracking-tight"
+            style={{ color: theme.brandText }}
+          >
+            {businessName || APP_CONFIG.brand}
+          </p>
         </div>
-      )}
-      <div className="mt-1 truncate text-[10px] font-medium text-muted">
-        {businessName || APP_CONFIG.brand}
+
+        {/* Action Tagline Pill */}
+        <div className={theme.isDark ? "relative z-10 mb-3" : "relative z-10 -mt-2.5 mb-3"}>
+          <span
+            className="inline-block rounded-full px-3 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.14em]"
+            style={{
+              background: theme.isDark ? theme.accentSoft : "#ffffff",
+              color: theme.isDark ? theme.pillText : theme.accent,
+              border: `1.5px solid ${theme.isDark ? theme.accentBorder : theme.cardBorder}`,
+            }}
+          >
+            {meta.tagline}
+          </span>
+        </div>
+
+        {/* Floating pure-white QR Pedestal with viewfinder L-brackets */}
+        <div className="relative mx-auto inline-block p-2.5">
+          <span
+            className="pointer-events-none absolute left-0 top-0 h-4 w-4 rounded-tl-lg border-l-[3px] border-t-[3px]"
+            style={{ borderColor: theme.bracket }}
+          />
+          <span
+            className="pointer-events-none absolute right-0 top-0 h-4 w-4 rounded-tr-lg border-r-[3px] border-t-[3px]"
+            style={{ borderColor: theme.bracket }}
+          />
+          <span
+            className="pointer-events-none absolute bottom-0 left-0 h-4 w-4 rounded-bl-lg border-b-[3px] border-l-[3px]"
+            style={{ borderColor: theme.bracket }}
+          />
+          <span
+            className="pointer-events-none absolute bottom-0 right-0 h-4 w-4 rounded-br-lg border-b-[3px] border-r-[3px]"
+            style={{ borderColor: theme.bracket }}
+          />
+          <div className="rounded-xl bg-white p-2 shadow-md">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={artifact.pngDataUrl}
+              alt={`QR code for ${artifact.label}`}
+              className="h-36 w-36 object-contain"
+            />
+          </div>
+        </div>
+
+        {/* Label */}
+        <div
+          className="mt-2 break-words px-3 text-base font-extrabold tracking-tight"
+          style={{ color: theme.labelText }}
+        >
+          {artifact.label}
+        </div>
+
+        {isWifi && artifact.wifiDetails && (
+          <div
+            className="mt-0.5 truncate px-3 text-[10px] font-semibold"
+            style={{ color: theme.subText }}
+          >
+            Network: {artifact.wifiDetails.ssid}
+          </div>
+        )}
+
+        {/* 3-Step visual guide */}
+        <div className="mt-2.5 flex flex-wrap justify-center gap-1 px-2">
+          {steps.map((step, idx) => (
+            <span
+              key={step}
+              className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[8.5px] font-bold"
+              style={{ background: theme.stepBg, color: theme.stepText }}
+            >
+              <span
+                className="flex h-3 w-3 items-center justify-center rounded-full text-[7px] font-extrabold"
+                style={{ background: theme.stepNumBg, color: theme.stepNumText }}
+              >
+                {idx + 1}
+              </span>
+              {step}
+            </span>
+          ))}
+        </div>
+
+        <div
+          className="mx-8 my-2.5 h-px"
+          style={{ background: theme.divider }}
+        />
+        <p
+          className="text-[7px] font-bold uppercase tracking-[0.16em]"
+          style={{ color: theme.footerText }}
+        >
+          Powered by {APP_CONFIG.brand}
+        </p>
       </div>
+
+      {showPicker && <QrThemePicker value={themeId} onChange={setThemeId} />}
     </div>
   );
 }
@@ -308,6 +519,7 @@ export function QrActionButtons({
   businessName?: string | null;
   columnsClass?: string;
 }>) {
+  const [themeId] = useStandeeTheme();
   const [savingPoster, setSavingPoster] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const meta = getQrTypeMeta(artifact.resourceType);
@@ -317,7 +529,7 @@ export function QrActionButtons({
     setSavingPoster(true);
     setActionMsg(null);
     try {
-      await downloadStandeePosterPng(artifact, meta.tagline, businessName);
+      await downloadStandeePosterPng(artifact, meta.tagline, businessName, themeId);
     } catch {
       downloadQrPng(artifact.pngDataUrl, artifact.label);
     } finally {
@@ -327,7 +539,10 @@ export function QrActionButtons({
 
   const handlePrint = () => {
     setActionMsg(null);
-    const opened = printStandeeCards([buildPrintableCard(artifact, meta.tagline, businessName)]);
+    const opened = printStandeeCards(
+      [buildPrintableCard(artifact, meta.tagline, businessName)],
+      themeId,
+    );
     if (!opened) {
       setActionMsg("Allow pop-ups for this site to open the clean print sheet, or use Save Poster.");
     }

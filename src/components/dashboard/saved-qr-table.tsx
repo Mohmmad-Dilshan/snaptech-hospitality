@@ -18,6 +18,7 @@ import {
   QrDetailsPanel,
   QrStandeeCard,
   getQrTypeMeta,
+  useStandeeTheme,
   type QrArtifactView,
 } from "@/components/dashboard/qr-shared";
 import {
@@ -62,6 +63,7 @@ export function SavedQrTable({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftLabel, setDraftLabel] = useState("");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [themeId] = useStandeeTheme();
   const [printingSheet, setPrintingSheet] = useState(false);
   const [updating, startTransition] = useTransition();
 
@@ -144,7 +146,7 @@ export function SavedQrTable({
         return;
       }
 
-      const opened = printStandeeCards(printable);
+      const opened = printStandeeCards(printable, themeId);
       if (!opened) {
         setFeedback({
           ok: false,
