@@ -121,15 +121,8 @@ const QUICK_ACTIONS = [
   },
 ] as const;
 
-function AdminOverviewContent() {
-  return (
-    <AdminShellGate
-      title="Platform Overview"
-      subtitle="Master SnapTech Digital control console."
-      activeHref="/admin"
-    >
-      {async () => {
-        const admin = createSupabaseAdminClient();
+async function AdminOverviewBody() {
+  const admin = createSupabaseAdminClient();
         const serverEnv = getServerEnv();
         const [
           totalRes,
@@ -539,15 +532,14 @@ function AdminOverviewContent() {
             </section>
           </div>
         );
-      }}
-    </AdminShellGate>
-  );
 }
 
 export default function AdminPage() {
   return (
     <Suspense fallback={<AdminLoadingState />}>
-      <AdminOverviewContent />
+      <AdminShellGate>
+        <AdminOverviewBody />
+      </AdminShellGate>
     </Suspense>
   );
 }

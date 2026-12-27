@@ -237,6 +237,12 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
   };
 }
 
+async function OrganizationDetailBody({ id }: Readonly<{ id: string }>) {
+  const detail = await fetchOrganizationDetail(id);
+  if (!detail) notFound();
+  return <OrganizationDetailView initialData={detail} />;
+}
+
 async function OrganizationDetailContent({
   params,
 }: {
@@ -245,16 +251,8 @@ async function OrganizationDetailContent({
   const { id } = await params;
 
   return (
-    <AdminShellGate
-      title="Business 360° Inspector"
-      subtitle="Full live visibility into menu, QR codes, orders, team, ratings, and payment readiness."
-      activeHref="/admin/organizations"
-    >
-      {async () => {
-        const detail = await fetchOrganizationDetail(id);
-        if (!detail) notFound();
-        return <OrganizationDetailView initialData={detail} />;
-      }}
+    <AdminShellGate>
+      <OrganizationDetailBody id={id} />
     </AdminShellGate>
   );
 }
