@@ -403,6 +403,103 @@ function buildPrintCardSteps(isWifi: boolean): string {
     .join("");
 }
 
+const SINGLE_PRINT_LAYOUT = {
+  gridCols: "1fr",
+  sheetPad: "10mm 0",
+  heroPad: "12mm 10mm 10mm",
+  eyebrowSize: "8pt",
+  brandSize: "22pt",
+  pillMarginB: "18px",
+  pillSize: "10pt",
+  pillPad: "5px 18px",
+  stagePad: "12px",
+  stageMarginB: "14px",
+  bracketSize: "22px",
+  qrPad: "12px",
+  qrSize: "74mm",
+  labelSize: "24pt",
+  subSize: "9.5pt",
+  stepsMargin: "10px 16px 14px",
+  stepsGap: "8px",
+  stepSize: "8.5pt",
+  stepPad: "4px 10px",
+  stepNumBox: "16px",
+  stepNumSize: "7.5pt",
+  divMarginX: "24mm",
+  divMarginB: "8px",
+  footSize: "7.5pt",
+} as const;
+
+const GRID_PRINT_LAYOUT = {
+  gridCols: "repeat(2, 1fr)",
+  sheetPad: "0",
+  heroPad: "7mm 6mm 6mm",
+  eyebrowSize: "6pt",
+  brandSize: "13pt",
+  pillMarginB: "10px",
+  pillSize: "7pt",
+  pillPad: "3px 12px",
+  stagePad: "7px",
+  stageMarginB: "8px",
+  bracketSize: "14px",
+  qrPad: "6px",
+  qrSize: "44mm",
+  labelSize: "14pt",
+  subSize: "7pt",
+  stepsMargin: "6px 8px 8px",
+  stepsGap: "4px",
+  stepSize: "6pt",
+  stepPad: "2px 6px",
+  stepNumBox: "11px",
+  stepNumSize: "5.5pt",
+  divMarginX: "14mm",
+  divMarginB: "5px",
+  footSize: "5.5pt",
+} as const;
+
+function buildPrintStyles(theme: StandeeTheme, isSingle: boolean): string {
+  const m = isSingle ? SINGLE_PRINT_LAYOUT : GRID_PRINT_LAYOUT;
+  const heroBg = theme.isDark
+    ? `radial-gradient(circle at 50% 0%, ${theme.accentSoft}, transparent 75%)`
+    : `linear-gradient(135deg, ${theme.headerStart}, ${theme.headerEnd})`;
+  const pillBg = theme.isDark ? theme.accentSoft : "#ffffff";
+  const pillFg = theme.isDark ? theme.pillText : theme.accent;
+  const pillBd = theme.isDark ? theme.accentBorder : theme.cardBorder;
+  const eyebrowFg = theme.isDark ? theme.accent : "rgba(255,255,255,0.85)";
+  const shadowAlpha = theme.isDark ? "0.38" : "0.10";
+
+  return `
+    @page { size: A4; margin: 10mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .sheet { display: grid; grid-template-columns: ${m.gridCols}; gap: 9mm; align-items: start; justify-items: center; padding: ${m.sheetPad}; }
+    .card { position: relative; overflow: hidden; width: 100%; background: linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%); border: 2.5px solid ${theme.cardBorder}; border-radius: 22px; text-align: center; page-break-inside: avoid; break-inside: avoid; color: ${theme.labelText}; }
+    .card-single { max-width: 142mm; padding-bottom: 11mm; }
+    .card-grid { padding-bottom: 6mm; }
+    .inner-frame { display: ${theme.isDark ? "block" : "none"}; position: absolute; inset: 8px; border-radius: 16px; border: 1px solid ${theme.innerBorder}; pointer-events: none; }
+    .hero-band { padding: ${m.heroPad}; background: ${heroBg}; border-radius: ${theme.isDark ? "0" : "0 0 50% 50% / 0 0 18px 18px"}; }
+    .eyebrow { font-size: ${m.eyebrowSize}; font-weight: 800; letter-spacing: 0.2em; color: ${eyebrowFg}; margin-bottom: 4px; }
+    .brand { font-weight: 800; font-size: ${m.brandSize}; letter-spacing: -0.02em; color: ${theme.brandText}; }
+    .pill-wrap { margin-top: ${theme.isDark ? "0" : "-11px"}; margin-bottom: ${m.pillMarginB}; position: relative; z-index: 2; }
+    .pill { display: inline-block; background: ${pillBg}; color: ${pillFg}; border: 1.5px solid ${pillBd}; border-radius: 999px; font-weight: 800; font-size: ${m.pillSize}; letter-spacing: 0.14em; text-transform: uppercase; padding: ${m.pillPad}; }
+    .qr-stage { position: relative; display: inline-block; padding: ${m.stagePad}; margin-bottom: ${m.stageMarginB}; }
+    .b { position: absolute; width: ${m.bracketSize}; height: ${m.bracketSize}; border-color: ${theme.bracket}; border-style: solid; }
+    .tl { top: 0; left: 0; border-width: 3.5px 0 0 3.5px; border-top-left-radius: 10px; }
+    .tr { top: 0; right: 0; border-width: 3.5px 3.5px 0 0; border-top-right-radius: 10px; }
+    .bl { bottom: 0; left: 0; border-width: 0 0 3.5px 3.5px; border-bottom-left-radius: 10px; }
+    .br { bottom: 0; right: 0; border-width: 0 3.5px 3.5px 0; border-bottom-right-radius: 10px; }
+    .qr-box { background: #fff; border-radius: 14px; padding: ${m.qrPad}; box-shadow: 0 8px 24px rgba(0, 0, 0, ${shadowAlpha}); }
+    .qr-box img { display: block; width: ${m.qrSize}; height: ${m.qrSize}; object-fit: contain; }
+    .label { margin: 0 12px 4px; font-size: ${m.labelSize}; font-weight: 800; letter-spacing: -0.02em; color: ${theme.labelText}; }
+    .sub { margin: 2px 12px 6px; font-size: ${m.subSize}; font-weight: 600; color: ${theme.subText}; word-break: break-word; }
+    .steps { display: flex; justify-content: center; gap: ${m.stepsGap}; margin: ${m.stepsMargin}; flex-wrap: wrap; }
+    .step { display: inline-flex; align-items: center; gap: 4px; background: ${theme.stepBg}; color: ${theme.stepText}; border-radius: 999px; font-size: ${m.stepSize}; font-weight: 700; padding: ${m.stepPad}; }
+    .step b { display: inline-flex; align-items: center; justify-content: center; width: ${m.stepNumBox}; height: ${m.stepNumBox}; border-radius: 999px; background: ${theme.stepNumBg}; color: ${theme.stepNumText}; font-size: ${m.stepNumSize}; }
+    .divider { height: 1px; background: ${theme.divider}; margin: 0 ${m.divMarginX} ${m.divMarginB}; }
+    .foot { margin: 0; font-size: ${m.footSize}; letter-spacing: 0.14em; color: ${theme.footerText}; font-weight: 700; }
+  `;
+}
+
 /**
  * Opens a clean, print-only A4 sheet (single standee or 2×2 grid with cut guides)
  * rendered in the selected luxury designer theme.
@@ -415,10 +512,11 @@ export function printStandeeCards(
 
   const theme = getStandeeTheme(themeId);
   const isSingle = cards.length === 1;
+  const sizeClass = isSingle ? "card-single" : "card-grid";
   const cardMarkup = cards
     .map(
       (card) => `
-        <article class="card ${isSingle ? "card-single" : "card-grid"}">
+        <article class="card ${sizeClass}">
           <div class="inner-frame"></div>
           <div class="hero-band">
             <div class="eyebrow">WELCOME TO</div>
@@ -445,171 +543,7 @@ export function printStandeeCards(
 <head>
   <meta charset="utf-8" />
   <title>Print QR Standees - ${escapeHtml(cards[0].businessName)}</title>
-  <style>
-    @page { size: A4; margin: 10mm; }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-      background: #ffffff;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    .sheet {
-      display: grid;
-      grid-template-columns: ${isSingle ? "1fr" : "repeat(2, 1fr)"};
-      gap: 9mm;
-      align-items: start;
-      justify-items: center;
-      padding: ${isSingle ? "10mm 0" : "0"};
-    }
-    .card {
-      position: relative;
-      overflow: hidden;
-      width: 100%;
-      background: linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%);
-      border: 2.5px solid ${theme.cardBorder};
-      border-radius: 22px;
-      text-align: center;
-      page-break-inside: avoid;
-      break-inside: avoid;
-      color: ${theme.labelText};
-    }
-    .card-single { max-width: 142mm; padding-bottom: 11mm; }
-    .card-grid { padding-bottom: 6mm; }
-    .inner-frame {
-      display: ${theme.isDark ? "block" : "none"};
-      position: absolute;
-      inset: 8px;
-      border-radius: 16px;
-      border: 1px solid ${theme.innerBorder};
-      pointer-events: none;
-    }
-    .hero-band {
-      padding: ${isSingle ? "12mm 10mm 10mm" : "7mm 6mm 6mm"};
-      background: ${
-        theme.isDark
-          ? `radial-gradient(circle at 50% 0%, ${theme.accentSoft}, transparent 75%)`
-          : `linear-gradient(135deg, ${theme.headerStart}, ${theme.headerEnd})`
-      };
-      border-radius: ${theme.isDark ? "0" : "0 0 50% 50% / 0 0 18px 18px"};
-    }
-    .eyebrow {
-      font-size: ${isSingle ? "8pt" : "6pt"};
-      font-weight: 800;
-      letter-spacing: 0.2em;
-      color: ${theme.isDark ? theme.accent : "rgba(255,255,255,0.85)"};
-      margin-bottom: 4px;
-    }
-    .brand {
-      font-weight: 800;
-      font-size: ${isSingle ? "22pt" : "13pt"};
-      letter-spacing: -0.02em;
-      color: ${theme.brandText};
-    }
-    .pill-wrap {
-      margin-top: ${theme.isDark ? "0" : "-11px"};
-      margin-bottom: ${isSingle ? "18px" : "10px"};
-      position: relative;
-      z-index: 2;
-    }
-    .pill {
-      display: inline-block;
-      background: ${theme.isDark ? theme.accentSoft : "#ffffff"};
-      color: ${theme.isDark ? theme.pillText : theme.accent};
-      border: 1.5px solid ${theme.isDark ? theme.accentBorder : theme.cardBorder};
-      border-radius: 999px;
-      font-weight: 800;
-      font-size: ${isSingle ? "10pt" : "7pt"};
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      padding: ${isSingle ? "5px 18px" : "3px 12px"};
-    }
-    .qr-stage {
-      position: relative;
-      display: inline-block;
-      padding: ${isSingle ? "12px" : "7px"};
-      margin-bottom: ${isSingle ? "14px" : "8px"};
-    }
-    .b {
-      position: absolute;
-      width: ${isSingle ? "22px" : "14px"};
-      height: ${isSingle ? "22px" : "14px"};
-      border-color: ${theme.bracket};
-      border-style: solid;
-    }
-    .tl { top: 0; left: 0; border-width: 3.5px 0 0 3.5px; border-top-left-radius: 10px; }
-    .tr { top: 0; right: 0; border-width: 3.5px 3.5px 0 0; border-top-right-radius: 10px; }
-    .bl { bottom: 0; left: 0; border-width: 0 0 3.5px 3.5px; border-bottom-left-radius: 10px; }
-    .br { bottom: 0; right: 0; border-width: 0 3.5px 3.5px 0; border-bottom-right-radius: 10px; }
-    .qr-box {
-      background: #ffffff;
-      border-radius: 14px;
-      padding: ${isSingle ? "12px" : "6px"};
-      box-shadow: 0 8px 24px rgba(0, 0, 0, ${theme.isDark ? "0.38" : "0.10"});
-    }
-    .qr-box img {
-      display: block;
-      width: ${isSingle ? "74mm" : "44mm"};
-      height: ${isSingle ? "74mm" : "44mm"};
-      object-fit: contain;
-    }
-    .label {
-      margin: 0 12px 4px;
-      font-size: ${isSingle ? "24pt" : "14pt"};
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: ${theme.labelText};
-    }
-    .sub {
-      margin: 2px 12px 6px;
-      font-size: ${isSingle ? "9.5pt" : "7pt"};
-      font-weight: 600;
-      color: ${theme.subText};
-      word-break: break-word;
-    }
-    .steps {
-      display: flex;
-      justify-content: center;
-      gap: ${isSingle ? "8px" : "4px"};
-      margin: ${isSingle ? "10px 16px 14px" : "6px 8px 8px"};
-      flex-wrap: wrap;
-    }
-    .step {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      background: ${theme.stepBg};
-      color: ${theme.stepText};
-      border-radius: 999px;
-      font-size: ${isSingle ? "8.5pt" : "6pt"};
-      font-weight: 700;
-      padding: ${isSingle ? "4px 10px" : "2px 6px"};
-    }
-    .step b {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: ${isSingle ? "16px" : "11px"};
-      height: ${isSingle ? "16px" : "11px"};
-      border-radius: 999px;
-      background: ${theme.stepNumBg};
-      color: ${theme.stepNumText};
-      font-size: ${isSingle ? "7.5pt" : "5.5pt"};
-    }
-    .divider {
-      height: 1px;
-      background: ${theme.divider};
-      margin: 0 ${isSingle ? "24mm" : "14mm"} ${isSingle ? "8px" : "5px"};
-    }
-    .foot {
-      margin: 0;
-      font-size: ${isSingle ? "7.5pt" : "5.5pt"};
-      letter-spacing: 0.14em;
-      color: ${theme.footerText};
-      font-weight: 700;
-    }
-  </style>
+  <style>${buildPrintStyles(theme, isSingle)}</style>
 </head>
 <body>
   <main class="sheet">${cardMarkup}</main>
