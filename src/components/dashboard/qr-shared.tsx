@@ -20,6 +20,11 @@ import {
   Wifi,
 } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
+import {
+  buildPrintableCard,
+  downloadStandeePosterPng,
+  printStandeeCards,
+} from "@/lib/qr/standee";
 import { getWifiSecurityLabel, type WifiSecurityMode } from "@/lib/qr/wifi";
 import type { QrResourceType } from "@/modules/qr/service";
 
@@ -296,50 +301,88 @@ export function QrDetailsPanel({
 
 export function QrActionButtons({
   artifact,
+  businessName,
   columnsClass = "grid grid-cols-2 gap-2",
 }: Readonly<{
   artifact: QrArtifactView;
+  businessName?: string | null;
   columnsClass?: string;
 }>) {
+  const [savingPoster, setSavingPoster] = useState(false);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
   const meta = getQrTypeMeta(artifact.resourceType);
   const canOpenLink = artifact.payloadKind !== "wifi" && artifact.scanUrl.startsWith("http");
 
+  const handleSavePoster = async () => {
+    setSavingPoster(true);
+    setActionMsg(null);
+    try {
+      await downloadStandeePosterPng(artifact, meta.tagline, businessName);
+    } catch {
+      downloadQrPng(artifact.pngDataUrl, artifact.label);
+    } finally {
+      setSavingPoster(false);
+    }
+  };
+
+  const handlePrint = () => {
+    setActionMsg(null);
+    const opened = printStandeeCards([buildPrintableCard(artifact, meta.tagline, businessName)]);
+    if (!opened) {
+      setActionMsg("Allow pop-ups for this site to open the clean print sheet, or use Save Poster.");
+    }
+  };
+
   return (
-    <div className={columnsClass}>
-      <button
-        type="button"
-        onClick={() => downloadQrPng(artifact.pngDataUrl, artifact.label)}
-        className="btn-primary !py-2 !text-xs"
-      >
-        <Download className="h-3.5 w-3.5" />
-        PNG
-      </button>
-      <button
-        type="button"
-        onClick={() => downloadQrSvg(artifact.svg, artifact.label)}
-        className="btn-secondary !py-2 !text-xs"
-      >
-        <Download className="h-3.5 w-3.5" />
-        SVG
-      </button>
-      <button
-        type="button"
-        onClick={() => window.print()}
-        className={`btn-secondary !py-2 !text-xs ${canOpenLink ? "" : "col-span-2 sm:col-span-1"}`}
-      >
-        <Printer className="h-3.5 w-3.5" />
-        Print
-      </button>
-      {canOpenLink && (
-        <a
-          href={artifact.scanUrl}
-          target="_blank"
-          rel="noreferrer"
+    <div className="space-y-2">
+      <div className={columnsClass}>
+        <button
+          type="button"
+          disabled={savingPoster}
+          onClick={() => void handleSavePoster()}
+          className="btn-primary !py-2 !text-xs disabled:opacity-60"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>{savingPoster ? "Saving..." : "Save Poster"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={handlePrint}
           className="btn-secondary !py-2 !text-xs"
         >
-          <ExternalLink className="h-3.5 w-3.5" />
-          {meta.testLabel ?? "Test Link"}
-        </a>
+          <Printer className="h-3.5 w-3.5" />
+          <span>Print Card</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => downloadQrPng(artifact.pngDataUrl, artifact.label)}
+          className="btn-secondary !py-2 !text-xs"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>Raw PNG</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => downloadQrSvg(artifact.svg, artifact.label)}
+          className="btn-secondary !py-2 !text-xs"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>SVG</span>
+        </button>
+        {canOpenLink && (
+          <a
+            href={artifact.scanUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="btn-secondary col-span-2 !py-2 !text-xs sm:col-span-1"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            <span>{meta.testLabel ?? "Test Link"}</span>
+          </a>
+        )}
+      </div>
+      {actionMsg && (
+        <p className="text-[11px] font-medium text-amber-700">{actionMsg}</p>
       )}
     </div>
   );

@@ -44,8 +44,8 @@ export const PLATFORM_FEATURE_META: readonly {
   },
   {
     key: "online_payments",
-    label: "Online Payments (Razorpay / UPI)",
-    description: "Global switch for direct online UPI/card checkout (also requires Razorpay keys + per-org toggle).",
+    label: "Online Payments (Client's Razorpay)",
+    description: "Lets businesses connect their own Razorpay keys so customer payments go directly to their bank account (OFF by default).",
     area: "/dashboard/billing",
   },
   {

@@ -84,7 +84,7 @@ async function renderQrMatrix(content: string): Promise<{ svg: string; pngDataUr
     }),
     QRCode.toDataURL(content, {
       errorCorrectionLevel: "M",
-      width: 512,
+      width: 1024,
       margin: 2,
       color: {
         dark: "#0F172A",

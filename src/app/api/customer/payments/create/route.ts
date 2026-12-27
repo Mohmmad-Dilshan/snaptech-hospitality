@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getServerEnv, isSupabaseConfigured } from "@/config/env";
+import { isSupabaseConfigured } from "@/config/env";
+import { getTenantRazorpayCredentials } from "@/lib/payments/tenant-razorpay";
 import { resolveActiveQrByToken } from "@/modules/qr/lookup";
 
 const createPaymentSchema = z.object({
@@ -15,15 +16,6 @@ function errorJson(code: string, message: string, status: number) {
 export async function POST(request: Request) {
   if (!isSupabaseConfigured()) {
     return errorJson("UNCONFIGURED", "Service unavailable.", 503);
-  }
-
-  const serverEnv = getServerEnv();
-  if (!serverEnv.RAZORPAY_KEY_ID || !serverEnv.RAZORPAY_KEY_SECRET) {
-    return errorJson(
-      "PAYMENTS_NOT_CONFIGURED",
-      "Online payments are not configured yet.",
-      503,
-    );
   }
 
   let body: unknown;
@@ -43,7 +35,7 @@ export async function POST(request: Request) {
     return errorJson("INVALID_QR", "Invalid or expired QR code.", 404);
   }
 
-  const [flagRes, orgRes, orderRes] = await Promise.all([
+  const [flagRes, orgRes, orderRes, creds] = await Promise.all([
     admin
       .from("platform_feature_flags")
       .select("is_enabled")
@@ -61,12 +53,21 @@ export async function POST(request: Request) {
       .eq("outlet_id", qr.outlet_id)
       .eq("order_number", parsed.data.orderNumber)
       .maybeSingle(),
+    getTenantRazorpayCredentials(admin, qr.organization_id),
   ]);
 
   if (!flagRes.data?.is_enabled || !orgRes.data?.online_payments_enabled) {
     return errorJson(
       "PAYMENTS_DISABLED",
       "Online payments are currently turned off for this venue.",
+      503,
+    );
+  }
+
+  if (!creds) {
+    return errorJson(
+      "CLIENT_GATEWAY_NOT_CONNECTED",
+      "This venue has not connected its Razorpay account yet. Please pay at the counter.",
       503,
     );
   }
@@ -88,7 +89,7 @@ export async function POST(request: Request) {
   }
 
   const authHeader = Buffer.from(
-    `${serverEnv.RAZORPAY_KEY_ID}:${serverEnv.RAZORPAY_KEY_SECRET}`,
+    `${creds.keyId}:${creds.keySecret}`,
     "utf8",
   ).toString("base64");
 
@@ -120,7 +121,7 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({
-    keyId: serverEnv.RAZORPAY_KEY_ID,
+    keyId: creds.keyId,
     razorpayOrderId: rzpOrder.id,
     amount: rzpOrder.amount ?? amountPaise,
     currency: rzpOrder.currency ?? "INR",

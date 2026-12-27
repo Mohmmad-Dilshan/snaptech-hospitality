@@ -4,7 +4,7 @@ import { MapPin, QrCode, Tag, UtensilsCrossed } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { hashQrToken } from "@/lib/qr/token";
-import { getServerEnv, isSupabaseConfigured } from "@/config/env";
+import { isSupabaseConfigured } from "@/config/env";
 import { computeDiscountInfo } from "@/modules/menu/offers";
 import {
   CustomerMenuCart,
@@ -154,30 +154,30 @@ async function CustomerQrContent({
     qr.resource_type === "room" ||
     qr.resource_type === "reception";
 
-  const serverEnv = getServerEnv();
-  const razorpayReady = Boolean(
-    serverEnv.RAZORPAY_KEY_ID &&
-      serverEnv.RAZORPAY_KEY_SECRET &&
-      serverEnv.RAZORPAY_WEBHOOK_SECRET,
-  );
   let onlinePaymentsEnabled = false;
-  if (razorpayReady) {
-    const [flagRes, orgPayRes] = await Promise.all([
-      admin
-        .from("platform_feature_flags")
-        .select("is_enabled")
-        .eq("key", "online_payments")
-        .maybeSingle(),
-      admin
-        .from("organizations")
-        .select("online_payments_enabled")
-        .eq("id", qr.organization_id)
-        .maybeSingle(),
-    ]);
-    onlinePaymentsEnabled = Boolean(
-      flagRes.data?.is_enabled && orgPayRes.data?.online_payments_enabled,
-    );
-  }
+  const [flagRes, orgPayRes, cfgRes] = await Promise.all([
+    admin
+      .from("platform_feature_flags")
+      .select("is_enabled")
+      .eq("key", "online_payments")
+      .maybeSingle(),
+    admin
+      .from("organizations")
+      .select("online_payments_enabled")
+      .eq("id", qr.organization_id)
+      .maybeSingle(),
+    admin
+      .from("organization_payment_configs")
+      .select("is_configured")
+      .eq("organization_id", qr.organization_id)
+      .maybeSingle(),
+  ]);
+  onlinePaymentsEnabled = Boolean(
+    flagRes.data?.is_enabled &&
+      orgPayRes.data?.online_payments_enabled &&
+      !cfgRes.error &&
+      cfgRes.data?.is_configured,
+  );
 
   return (
     <div className="w-full max-w-xl space-y-4">
