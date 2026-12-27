@@ -15,6 +15,11 @@ import type { OrderStatus } from "@/config/app";
 import { formatINR } from "@/lib/money";
 import { ALLOWED_ORDER_TRANSITIONS } from "@/modules/orders/lifecycle";
 import {
+  IncomingOrderToast,
+  OrderSoundControls,
+  useLiveAlertBell,
+} from "@/components/dashboard/order-alert-controls";
+import {
   markOrderPaidAction,
   updateOrderStatusAction,
 } from "@/modules/orders/actions";
@@ -57,7 +62,10 @@ const FILTERS = [
 
 type FilterKey = (typeof FILTERS)[number]["key"];
 
-export function LiveOrdersBoard({ orders }: Readonly<{ orders: LiveOrderRow[] }>) {
+export function LiveOrdersBoard({
+  orders,
+  alertIds = [],
+}: Readonly<{ orders: LiveOrderRow[]; alertIds?: string[] }>) {
   const router = useRouter();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [query, setQuery] = useState("");
@@ -66,11 +74,19 @@ export function LiveOrdersBoard({ orders }: Readonly<{ orders: LiveOrderRow[] }>
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [updating, startTransition] = useTransition();
 
+  const orderIds = useMemo(() => orders.map((o) => o.id), [orders]);
+  const latestOrderLabel = orders[0]?.orderNumber ?? null;
+  const bell = useLiveAlertBell({
+    orderIds,
+    latestOrderLabel,
+    alertIds,
+  });
+
   useEffect(() => {
     if (!autoSync) return;
     const id = setInterval(() => {
       router.refresh();
-    }, 15000);
+    }, 8000);
     return () => clearInterval(id);
   }, [autoSync, router]);
 
@@ -122,6 +138,8 @@ export function LiveOrdersBoard({ orders }: Readonly<{ orders: LiveOrderRow[] }>
 
   return (
     <div className="space-y-4">
+      <IncomingOrderToast banner={bell.banner} onDismiss={bell.dismissBanner} />
+
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="surface-card rounded-2xl p-4">
@@ -179,6 +197,11 @@ export function LiveOrdersBoard({ orders }: Readonly<{ orders: LiveOrderRow[] }>
               className="input-field !py-1.5 !pl-8 !text-xs"
             />
           </div>
+          <OrderSoundControls
+            soundEnabled={bell.soundEnabled}
+            onToggleSound={bell.toggleSound}
+            onTestBell={bell.testBell}
+          />
           <button
             type="button"
             onClick={() => setAutoSync((prev) => !prev)}
@@ -189,7 +212,7 @@ export function LiveOrdersBoard({ orders }: Readonly<{ orders: LiveOrderRow[] }>
             }`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${autoSync ? "bg-primary" : "bg-muted/50"}`} />
-            {autoSync ? "Live 15s" : "Paused"}
+            {autoSync ? "Live 8s" : "Paused"}
           </button>
           <button
             type="button"
@@ -239,7 +262,11 @@ export function LiveOrdersBoard({ orders }: Readonly<{ orders: LiveOrderRow[] }>
             return (
               <div
                 key={order.id}
-                className="surface-card rounded-2xl p-4 sm:p-5 space-y-3.5"
+                className={`surface-card rounded-2xl p-4 sm:p-5 space-y-3.5 ${
+                  order.status === "pending"
+                    ? "ring-2 ring-primary/25 border-primary/40"
+                    : ""
+                }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">

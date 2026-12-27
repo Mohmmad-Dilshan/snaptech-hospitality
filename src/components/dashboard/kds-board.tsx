@@ -1,9 +1,14 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Clock, RefreshCw } from "lucide-react";
 import type { OrderStatus } from "@/config/app";
+import {
+  IncomingOrderToast,
+  OrderSoundControls,
+  useLiveAlertBell,
+} from "@/components/dashboard/order-alert-controls";
 import { updateOrderStatusAction } from "@/modules/orders/actions";
 
 export interface KdsTicket {
@@ -57,28 +62,42 @@ const KDS_LANES: Array<{
   },
 ];
 
-export function KdsBoard({ tickets }: { tickets: KdsTicket[] }) {
+export function KdsBoard({ tickets }: Readonly<{ tickets: KdsTicket[] }>) {
   const router = useRouter();
   const [autoSync, setAutoSync] = useState(true);
   const [updating, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
+  const ticketIds = useMemo(() => tickets.map((t) => t.id), [tickets]);
+  const latestTicket = tickets[0]?.orderNumber ?? null;
+  const bell = useLiveAlertBell({
+    orderIds: ticketIds,
+    latestOrderLabel: latestTicket,
+  });
+
   useEffect(() => {
     if (!autoSync) return;
     const id = setInterval(() => {
       router.refresh();
-    }, 15000);
+    }, 8000);
     return () => clearInterval(id);
   }, [autoSync, router]);
 
   return (
     <div className="space-y-4">
+      <IncomingOrderToast banner={bell.banner} onDismiss={bell.dismissBanner} />
+
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-medium text-muted">
           <strong className="text-foreground tabular-nums">{tickets.length}</strong> active{" "}
           {tickets.length === 1 ? "ticket" : "tickets"} in kitchen queue
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <OrderSoundControls
+            soundEnabled={bell.soundEnabled}
+            onToggleSound={bell.toggleSound}
+            onTestBell={bell.testBell}
+          />
           <button
             type="button"
             onClick={() => setAutoSync((prev) => !prev)}
@@ -89,7 +108,7 @@ export function KdsBoard({ tickets }: { tickets: KdsTicket[] }) {
             }`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${autoSync ? "bg-primary" : "bg-muted/50"}`} />
-            {autoSync ? "Auto-sync 15s" : "Sync paused"}
+            {autoSync ? "Live 8s" : "Sync paused"}
           </button>
           <button
             type="button"
