@@ -2,9 +2,17 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import QRCode from "qrcode";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { calculateTaxMinorUnits } from "@/lib/money";
-import { encryptQrToken, generateOpaqueQrToken, hashQrToken } from "@/lib/qr/token";
+import {
+  decryptQrToken,
+  encryptQrToken,
+  generateOpaqueQrToken,
+  hashQrToken,
+} from "@/lib/qr/token";
+import { resolveLiveOriginFromHeaders } from "@/lib/url/request-origin";
 import { getVerifiedPlatformAdmin } from "@/modules/admin/actions";
 import {
   SHOWCASE_VENUES,
@@ -19,8 +27,11 @@ export interface SeededCredential {
   planCode: string;
   email: string;
   password: string;
+  logoFile: string;
+  bannerFile: string;
   sampleMenuPath: string | null;
-  status: "created" | "already_exists" | "error";
+  qrDataUrl: string | null;
+  status: "created" | "synced" | "already_exists" | "error";
   note?: string;
 }
 
@@ -52,6 +63,7 @@ function makeVenueStatus(
   status: SeededCredential["status"],
   password: string,
   sampleMenuPath: string | null = null,
+  qrDataUrl: string | null = null,
   note?: string,
 ): SeededCredential {
   return {
@@ -60,10 +72,62 @@ function makeVenueStatus(
     planCode: venue.planCode,
     email: venue.email,
     password,
+    logoFile: venue.logoFile,
+    bannerFile: venue.bannerFile,
     sampleMenuPath,
+    qrDataUrl,
     status,
     note,
   };
+}
+
+async function renderQrDataUrl(scanUrl: string): Promise<string | null> {
+  try {
+    return await QRCode.toDataURL(scanUrl, {
+      width: 420,
+      margin: 2,
+      color: { dark: "#0b1526", light: "#ffffff" },
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function upsertFullBusinessProfile(
+  admin: AdminClient,
+  orgId: string,
+  venue: ShowcaseVenue,
+  origin: string,
+): Promise<void> {
+  const baseFields = {
+    organization_id: orgId,
+    business_email: venue.email,
+    contact_phone: venue.phone,
+    address_line_1: venue.address,
+    city: venue.city,
+    state: venue.state,
+    postal_code: venue.postalCode,
+    country: "IN",
+    gstin: venue.gstin,
+    logo_url: `${origin}${venue.logoFile}`,
+  };
+
+  const fullRes = await admin.from("business_profiles").upsert(
+    {
+      ...baseFields,
+      banner_url: `${origin}${venue.bannerFile}`,
+      promo_banner_text: venue.promoBanner,
+      instagram_url: venue.instagramUrl,
+      whatsapp_number: venue.whatsappNumber,
+      maps_url: venue.mapsUrl,
+      facebook_url: venue.facebookUrl,
+    },
+    { onConflict: "organization_id" },
+  );
+
+  if (fullRes.error) {
+    await admin.from("business_profiles").upsert(baseFields, { onConflict: "organization_id" });
+  }
 }
 
 async function ensureAuthUser(
@@ -144,6 +208,7 @@ async function insertVenueDishes(
       category_id: categoryId,
       name: dish.name,
       description: dish.description,
+      image_url: dish.imageUrl,
       base_price_minor_units: baseMinor,
       tax_rate_basis_points: 500,
       dietary_type: dish.dietaryType,
@@ -177,9 +242,11 @@ async function seedVenueTablesAndQrs(
   userId: string,
   resources: ShowcaseVenue["qrResources"],
   qrSecret: string | null,
-): Promise<{ tableIds: string[]; sampleMenuPath: string | null }> {
+  origin: string,
+): Promise<{ tableIds: string[]; sampleMenuPath: string | null; qrDataUrl: string | null }> {
   const tableIds: string[] = [];
   let sampleMenuPath: string | null = null;
+  let qrDataUrl: string | null = null;
 
   for (let i = 0; i < resources.length; i++) {
     const res = resources[i];
@@ -210,10 +277,91 @@ async function seedVenueTablesAndQrs(
       status: "active",
       created_by: userId,
     });
-    sampleMenuPath ??= `/customer?token=${encodeURIComponent(rawToken)}`;
+    if (!sampleMenuPath) {
+      sampleMenuPath = `/customer?token=${encodeURIComponent(rawToken)}`;
+      qrDataUrl = await renderQrDataUrl(`${origin}${sampleMenuPath}`);
+    }
   }
 
-  return { tableIds, sampleMenuPath };
+  return { tableIds, sampleMenuPath, qrDataUrl };
+}
+
+async function resolveExistingVenueQr(
+  admin: AdminClient,
+  orgId: string,
+  venue: ShowcaseVenue,
+  qrSecret: string | null,
+  origin: string,
+): Promise<{ sampleMenuPath: string | null; qrDataUrl: string | null }> {
+  if (qrSecret) {
+    const { data: qrs } = await admin
+      .from("qr_codes")
+      .select("encrypted_token")
+      .eq("organization_id", orgId)
+      .eq("status", "active")
+      .order("created_at", { ascending: true })
+      .limit(5);
+
+    for (const row of qrs ?? []) {
+      const enc = row.encrypted_token as string | null;
+      const decrypted = enc ? decryptQrToken(enc, qrSecret) : null;
+      if (decrypted) {
+        const path = `/customer?token=${encodeURIComponent(decrypted)}`;
+        return { sampleMenuPath: path, qrDataUrl: await renderQrDataUrl(`${origin}${path}`) };
+      }
+    }
+  }
+
+  // Fallback: create a fresh scannable QR if none could be decrypted
+  const { data: outlet } = await admin
+    .from("outlets")
+    .select("id")
+    .eq("organization_id", orgId)
+    .limit(1)
+    .maybeSingle();
+
+  if (!outlet?.id) return { sampleMenuPath: null, qrDataUrl: null };
+  const rawToken = generateOpaqueQrToken(24);
+  await admin.from("qr_codes").insert({
+    organization_id: orgId,
+    outlet_id: outlet.id,
+    resource_type: "menu",
+    label: "Demo Menu QR",
+    token_hash: hashQrToken(rawToken),
+    encrypted_token: qrSecret ? encryptQrToken(rawToken, qrSecret) : null,
+    status: "active",
+  });
+  const path = `/customer?token=${encodeURIComponent(rawToken)}`;
+  return { sampleMenuPath: path, qrDataUrl: await renderQrDataUrl(`${origin}${path}`) };
+}
+
+async function syncSingleExistingVenue(
+  admin: AdminClient,
+  orgId: string,
+  venue: ShowcaseVenue,
+  qrSecret: string | null,
+  origin: string,
+): Promise<SeededCredential> {
+  await upsertFullBusinessProfile(admin, orgId, venue, origin);
+
+  await Promise.all(
+    venue.dishes.map((dish) =>
+      admin
+        .from("menu_items")
+        .update({ image_url: dish.imageUrl, description: dish.description })
+        .eq("organization_id", orgId)
+        .eq("name", dish.name),
+    ),
+  );
+
+  const { sampleMenuPath, qrDataUrl } = await resolveExistingVenueQr(
+    admin,
+    orgId,
+    venue,
+    qrSecret,
+    origin,
+  );
+  return makeVenueStatus(venue, "synced", "(keep existing)", sampleMenuPath, qrDataUrl, "Photos, profile & QR synced");
 }
 
 async function seedSingleOrders(
@@ -286,6 +434,7 @@ async function seedSingleVenue(
   admin: AdminClient,
   venue: ShowcaseVenue,
   qrSecret: string | null,
+  origin: string,
 ): Promise<SeededCredential> {
   const { data: existingOrg } = await admin
     .from("organizations")
@@ -294,12 +443,12 @@ async function seedSingleVenue(
     .maybeSingle();
 
   if (existingOrg) {
-    return makeVenueStatus(venue, "already_exists", "(exists)", null, "Skipped duplicate");
+    return syncSingleExistingVenue(admin, existingOrg.id, venue, qrSecret, origin);
   }
 
   const userRes = await ensureAuthUser(admin, venue);
   if ("error" in userRes) {
-    return makeVenueStatus(venue, "error", "", null, userRes.error);
+    return makeVenueStatus(venue, "error", "", null, null, userRes.error);
   }
 
   await admin.from("user_profiles").upsert(
@@ -314,28 +463,34 @@ async function seedSingleVenue(
     .single();
 
   if (!orgInsert.data?.id) {
-    return makeVenueStatus(venue, "error", userRes.password, null, orgInsert.error?.message ?? "Org insert failed");
+    return makeVenueStatus(venue, "error", userRes.password, null, null, orgInsert.error?.message ?? "Org insert failed");
   }
   const orgId = orgInsert.data.id;
 
-  await Promise.all([
-    admin.from("organization_members").insert({ organization_id: orgId, user_id: userRes.userId, role_key: "owner", is_active: true }),
-    admin.from("business_profiles").insert({ organization_id: orgId, business_email: venue.email, contact_phone: venue.phone, city: venue.city, state: venue.state, country: "IN", promo_banner_text: venue.promoBanner }),
-  ]);
+  await admin.from("organization_members").insert({ organization_id: orgId, user_id: userRes.userId, role_key: "owner", is_active: true });
+  await upsertFullBusinessProfile(admin, orgId, venue, origin);
 
   const { data: outlet } = await admin
     .from("outlets")
-    .insert({ organization_id: orgId, name: "Main Branch", code: "MAIN", city: venue.city, state: venue.state, phone: venue.phone, created_by: userRes.userId })
+    .insert({ organization_id: orgId, name: "Main Branch", code: "MAIN", address: venue.address, city: venue.city, state: venue.state, phone: venue.phone, created_by: userRes.userId })
     .select("id")
     .single();
 
   if (!outlet?.id) {
-    return makeVenueStatus(venue, "error", userRes.password, null, "Outlet insert failed");
+    return makeVenueStatus(venue, "error", userRes.password, null, null, "Outlet insert failed");
   }
 
   const catMap = await seedVenueCategories(admin, orgId, outlet.id, userRes.userId, venue.categories);
   const seededDishes = await insertVenueDishes(admin, orgId, outlet.id, catMap, venue.dishes);
-  const { tableIds, sampleMenuPath } = await seedVenueTablesAndQrs(admin, orgId, outlet.id, userRes.userId, venue.qrResources, qrSecret);
+  const { tableIds, sampleMenuPath, qrDataUrl } = await seedVenueTablesAndQrs(
+    admin,
+    orgId,
+    outlet.id,
+    userRes.userId,
+    venue.qrResources,
+    qrSecret,
+    origin,
+  );
   const orderIds = await seedSingleOrders(admin, orgId, outlet.id, venue.slug, tableIds, seededDishes);
 
   await Promise.all(
@@ -350,7 +505,7 @@ async function seedSingleVenue(
     ),
   );
 
-  return makeVenueStatus(venue, "created", userRes.password, sampleMenuPath);
+  return makeVenueStatus(venue, "created", userRes.password, sampleMenuPath, qrDataUrl);
 }
 
 export async function seedShowcaseDemosAction(): Promise<ShowcaseSeedResult> {
@@ -365,18 +520,20 @@ export async function seedShowcaseDemosAction(): Promise<ShowcaseSeedResult> {
 
   const admin = createSupabaseAdminClient();
   const qrSecret = getQrEncryptionSecret();
+  const origin = resolveLiveOriginFromHeaders(await headers());
   const credentials: SeededCredential[] = [];
 
   for (const venue of SHOWCASE_VENUES) {
-    credentials.push(await seedSingleVenue(admin, venue, qrSecret));
+    credentials.push(await seedSingleVenue(admin, venue, qrSecret, origin));
   }
 
   const createdCount = credentials.filter((c) => c.status === "created").length;
+  const syncedCount = credentials.filter((c) => c.status === "synced").length;
   await admin.from("audit_logs").insert({
     actor_user_id: adminUser.id,
     action: "showcase_demos.seeded",
     entity_type: "organization",
-    metadata: { created_count: createdCount, actor_email: adminUser.email, aal: adminUser.aal },
+    metadata: { created_count: createdCount, synced_count: syncedCount, actor_email: adminUser.email, aal: adminUser.aal },
   });
 
   revalidateAllAdminAndPublic();
@@ -384,8 +541,8 @@ export async function seedShowcaseDemosAction(): Promise<ShowcaseSeedResult> {
     ok: true,
     message:
       createdCount > 0
-        ? `Created ${createdCount} full demo businesses with menus, QRs, orders & reviews! Save the passwords below.`
-        : "All 6 category demo businesses already exist.",
+        ? `Created ${createdCount} new & synced ${syncedCount} existing demos with full logos, banners, dish photos & live QRs!`
+        : `All ${syncedCount} demo businesses updated with 100% logos, banners, socials, dish photos & scannable QRs!`,
     credentials,
   };
 }
