@@ -108,7 +108,7 @@ function makeVenue(t: readonly [
     bannerFile: `/demo/${t[13]}-banner.jpg`,
     instagramUrl: `https://instagram.com/${t[15]}`,
     whatsappNumber: t[14],
-    mapsUrl: `https://maps.google.com/?q=${encodeURIComponent(`${t[3]} ${t[6]}`)}`,
+    mapsUrl: `https://maps.google.com/?q=${encodeURIComponent(t[3] + " " + t[6])}`,
     facebookUrl: `https://facebook.com/${t[15]}`,
     categories: t[16],
     qrResources: t[17].map(([label, type]) => ({ label, type })),
