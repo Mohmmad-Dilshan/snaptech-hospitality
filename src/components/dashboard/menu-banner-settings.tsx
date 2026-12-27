@@ -91,28 +91,31 @@ export function MenuBannerSettings({
           <span className="absolute right-3 top-3 z-10 rounded-full border border-white/25 bg-black/35 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/95 backdrop-blur-xs">
             Live Menu
           </span>
-          <div className="relative z-10 flex items-end gap-3">
-            {hasLogo && (
-              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 border-white/85 bg-white shadow-sm">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={logoUrl} alt="Venue logo preview" className="h-full w-full object-cover" />
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#0071e3]/35 px-2 py-0.5 text-[10px] font-semibold text-sky-100 backdrop-blur-xs">
-                <UtensilsCrossed className="h-2.5 w-2.5" />
-                <span>Main Menu</span>
-              </span>
-              <p className="mt-1 truncate text-lg font-extrabold leading-tight">
-                {businessName}
-              </p>
-              {outletName && (
-                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-white/85">
-                  <MapPin className="h-3 w-3 shrink-0" />
-                  <span>{outletName}</span>
-                </p>
+          <div className="relative z-10 flex items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-1 items-end gap-3">
+              {hasLogo && (
+                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 border-white/85 bg-white shadow-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={logoUrl} alt="Venue logo preview" className="h-full w-full object-cover" />
+                </div>
               )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-lg font-extrabold leading-tight">
+                  {businessName}
+                </p>
+                {outletName && (
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] text-white/85">
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{outletName}</span>
+                  </p>
+                )}
+              </div>
             </div>
+
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/25 bg-[#0071e3]/85 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-xs">
+              <UtensilsCrossed className="h-2.5 w-2.5 shrink-0" />
+              <span>Main Menu</span>
+            </span>
           </div>
         </div>
         {promoText.trim() && (
