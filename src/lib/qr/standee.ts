@@ -98,20 +98,20 @@ export async function downloadStandeePosterPng(
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = "#e2e2db";
+  ctx.strokeStyle = "#e5e5ea";
   ctx.stroke();
 
-  // Emerald top bar inside card
+  // Brand blue top bar inside card
   ctx.save();
   drawRoundedRect(ctx, 56, 56, width - 112, height - 112, 48);
   ctx.clip();
-  ctx.fillStyle = "#0f6a4a";
+  ctx.fillStyle = "#0071e3";
   ctx.fillRect(56, 56, width - 112, 26);
   ctx.restore();
 
   const brandTitle = (businessName || APP_CONFIG.brand).trim();
   ctx.textAlign = "center";
-  ctx.fillStyle = "#141413";
+  ctx.fillStyle = "#1d1d1f";
   ctx.font = "800 44px system-ui, -apple-system, 'Segoe UI', sans-serif";
   ctx.fillText(fitText(ctx, brandTitle, width - 200), width / 2, 168);
 
@@ -121,12 +121,12 @@ export async function downloadStandeePosterPng(
   const pillW = Math.min(width - 240, ctx.measureText(pillText).width + 88);
   const pillX = (width - pillW) / 2;
   drawRoundedRect(ctx, pillX, 206, pillW, 64, 32);
-  ctx.fillStyle = "#eaf5f0";
+  ctx.fillStyle = "#eef5ff";
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = "#b7dccd";
+  ctx.strokeStyle = "#bfd8fb";
   ctx.stroke();
-  ctx.fillStyle = "#0f6a4a";
+  ctx.fillStyle = "#0071e3";
   ctx.fillText(pillText, width / 2, 248);
 
   // QR quiet zone frame
@@ -137,7 +137,7 @@ export async function downloadStandeePosterPng(
   ctx.fillStyle = "#ffffff";
   ctx.fill();
   ctx.lineWidth = 4;
-  ctx.strokeStyle = "#e5e5df";
+  ctx.strokeStyle = "#e5e5ea";
   ctx.stroke();
 
   const qrImg = await loadImage(artifact.pngDataUrl);
@@ -151,14 +151,14 @@ export async function downloadStandeePosterPng(
   );
 
   // Table / Room label
-  ctx.fillStyle = "#141413";
+  ctx.fillStyle = "#1d1d1f";
   ctx.font = "800 66px system-ui, -apple-system, 'Segoe UI', sans-serif";
   ctx.fillText(fitText(ctx, artifact.label, width - 180), width / 2, 1102);
 
   // Optional Wi-Fi subtitle
   let guideY = 1188;
   if (artifact.payloadKind === "wifi" && artifact.wifiDetails) {
-    ctx.fillStyle = "#0f6a4a";
+    ctx.fillStyle = "#0071e3";
     ctx.font = "700 32px system-ui, -apple-system, 'Segoe UI', sans-serif";
     ctx.fillText(
       fitText(ctx, `Network: ${artifact.wifiDetails.ssid}`, width - 180),
@@ -166,7 +166,7 @@ export async function downloadStandeePosterPng(
       1162,
     );
     if (artifact.wifiDetails.password) {
-      ctx.fillStyle = "#5f5f58";
+      ctx.fillStyle = "#6e6e73";
       ctx.font = "600 26px system-ui, -apple-system, 'Segoe UI', sans-serif";
       ctx.fillText(
         fitText(ctx, `Password: ${artifact.wifiDetails.password}`, width - 180),
@@ -180,7 +180,7 @@ export async function downloadStandeePosterPng(
   }
 
   // Guide line
-  ctx.fillStyle = "#5f5f58";
+  ctx.fillStyle = "#6e6e73";
   ctx.font = "600 26px system-ui, -apple-system, 'Segoe UI', sans-serif";
   const steps =
     artifact.payloadKind === "wifi"
@@ -261,7 +261,7 @@ export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
     body {
       margin: 0;
       font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-      color: #141413;
+      color: #1d1d1f;
       background: #ffffff;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
@@ -279,7 +279,7 @@ export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
       overflow: hidden;
       width: 100%;
       background: #ffffff;
-      border: 1.5px dashed #b9b9b0;
+      border: 1.5px dashed #c7c7cc;
       border-radius: 18px;
       text-align: center;
       page-break-inside: avoid;
@@ -291,7 +291,7 @@ export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
       position: absolute;
       inset: 0 0 auto 0;
       height: ${isSingle ? "8px" : "6px"};
-      background: #0f6a4a;
+      background: #0071e3;
     }
     .brand {
       font-weight: 800;
@@ -301,9 +301,9 @@ export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
     }
     .pill {
       display: inline-block;
-      background: #eaf5f0;
-      color: #0f6a4a;
-      border: 1px solid #b7dccd;
+      background: #eef5ff;
+      color: #0071e3;
+      border: 1px solid #bfd8fb;
       border-radius: 999px;
       font-weight: 800;
       font-size: ${isSingle ? "10pt" : "8pt"};
@@ -314,7 +314,7 @@ export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
     }
     .qr-box {
       display: inline-block;
-      border: 1.5px solid #e5e5df;
+      border: 1.5px solid #e5e5ea;
       border-radius: 14px;
       padding: ${isSingle ? "12px" : "8px"};
       background: #ffffff;
@@ -335,19 +335,19 @@ export function printStandeeCards(cards: readonly PrintableQrCard[]): boolean {
       margin: 4px 0 6px;
       font-size: ${isSingle ? "10pt" : "8pt"};
       font-weight: 600;
-      color: #0f6a4a;
+      color: #0071e3;
       word-break: break-word;
     }
     .steps {
       margin: 6px 0 10px;
       font-size: ${isSingle ? "10pt" : "8pt"};
-      color: #5f5f58;
+      color: #6e6e73;
       font-weight: 500;
     }
     .foot {
       margin: 0;
       font-size: 7.5pt;
-      color: #9a9a92;
+      color: #86868b;
       font-weight: 600;
     }
   </style>

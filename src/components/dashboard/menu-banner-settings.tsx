@@ -73,7 +73,7 @@ export function MenuBannerSettings({
       {/* Live mini hero preview matching exact /customer layout */}
       <div className="mx-auto max-w-md overflow-hidden rounded-2xl border border-border bg-surface shadow-xs">
         <div
-          className={`relative flex flex-col justify-end overflow-hidden bg-gradient-to-br from-[#0f3d2e] via-[#122620] to-[#1a1f1d] px-4 text-white ${
+          className={`relative flex flex-col justify-end overflow-hidden bg-gradient-to-br from-[#0b2545] via-[#0d3268] to-[#0a192f] px-4 text-white ${
             hasCover ? "min-h-40 pb-4 pt-12" : "py-4"
           }`}
         >
@@ -99,7 +99,7 @@ export function MenuBannerSettings({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-100 backdrop-blur-xs">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#0071e3]/35 px-2 py-0.5 text-[10px] font-semibold text-sky-100 backdrop-blur-xs">
                 <UtensilsCrossed className="h-2.5 w-2.5" />
                 <span>Main Menu</span>
               </span>

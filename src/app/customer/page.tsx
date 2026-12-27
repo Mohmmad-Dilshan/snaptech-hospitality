@@ -208,7 +208,7 @@ async function CustomerQrContent({
     <div className="w-full max-w-xl space-y-4">
       <header className="overflow-hidden rounded-3xl border border-border bg-surface shadow-xs">
         <div
-          className={`relative flex flex-col justify-end overflow-hidden bg-gradient-to-br from-[#0f3d2e] via-[#122620] to-[#1a1f1d] px-5 text-white ${
+          className={`relative flex flex-col justify-end overflow-hidden bg-gradient-to-br from-[#0b2545] via-[#0d3268] to-[#0a192f] px-5 text-white ${
             bannerUrl ? "min-h-44 pb-5 pt-16 sm:min-h-52" : "py-5"
           }`}
         >
@@ -240,7 +240,7 @@ async function CustomerQrContent({
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-100 backdrop-blur-xs">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#0071e3]/35 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100 backdrop-blur-xs">
                 <UtensilsCrossed className="h-3 w-3" />
                 <span>{qr.label}</span>
               </div>
