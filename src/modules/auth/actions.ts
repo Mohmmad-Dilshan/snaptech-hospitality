@@ -46,7 +46,10 @@ export async function loginAction(
     return { ok: false, message: error.message };
   }
 
-  if (authData.user?.id) {
+  if (authData.user?.id && authData.user.email) {
+    const { claimPendingStaffInvites } = await import("@/modules/staff/claim-invite");
+    await claimPendingStaffInvites(authData.user.id, authData.user.email);
+
     const { data: profile } = await supabase
       .from("user_profiles")
       .select("is_platform_admin")
