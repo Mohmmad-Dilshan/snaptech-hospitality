@@ -132,9 +132,7 @@ async function OrganizationsBody() {
   }
 
   const qrRows = (qrRes.error ? [] : (qrRes.data ?? [])) as RawQr[];
-  const [qrPreviewMap] = await Promise.all([
-    buildOrgQrPreviewMap(qrRows, qrSecret, origin),
-  ]);
+  const qrPreviewMap = await buildOrgQrPreviewMap(qrRows, qrSecret, origin);
 
   const menuCounts = countByOrg(menuRes.data);
   const qrCounts = countByOrg(qrRows);

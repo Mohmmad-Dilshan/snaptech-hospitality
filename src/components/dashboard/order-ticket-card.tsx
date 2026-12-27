@@ -72,36 +72,74 @@ function formatIstAndAge(iso: string): { timeLabel: string; ageLabel: string; mi
   return { timeLabel, ageLabel, minutesOld: diffMin };
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
 function printOrderKot(order: LiveOrderRow, tableLabel: string | null, note: string | null): void {
   const win = window.open("", "_blank", "width=380,height=640");
   if (!win) return;
-  const rows = (order.items ?? [])
-    .map(
-      (it) =>
-        `<tr><td style="padding:4px 0;font-weight:700">${it.quantity}×</td><td style="padding:4px 6px">${escapeHtml(it.itemName)}</td><td style="padding:4px 0;text-align:right">${escapeHtml(formatINR(it.unitPriceMinorUnits * it.quantity).replace(".00", ""))}</td></tr>`,
-    )
-    .join("");
-  const html = `<!doctype html><html><head><title>${escapeHtml(order.orderNumber)}</title>
-    <style>body{font-family:monospace;padding:18px;max-width:300px;margin:0 auto;color:#111}hr{border:none;border-top:1px dashed #999;margin:10px 0}table{width:100%;border-collapse:collapse;font-size:13px}.big{font-size:18px;font-weight:800}</style>
-    </head><body>
-    <div class="big">${escapeHtml(order.orderNumber)}</div>
-    <div>${escapeHtml(tableLabel || order.orderSource.replaceAll("_", " "))} · ${escapeHtml(formatIstAndAge(order.createdAt).timeLabel)}</div>
-    <hr/><table>${rows}</table><hr/>
-    ${note ? `<p><strong>NOTE:</strong> ${escapeHtml(note)}</p><hr/>` : ""}
-    <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:800"><span>TOTAL (incl. GST)</span><span>${escapeHtml(formatINR(order.totalMinorUnits))}</span></div>
-    <p style="font-size:11px;margin-top:8px">Payment: ${escapeHtml(order.paymentStatus.toUpperCase())}</p>
-    <script>window.onload=()=>window.print();</script></body></html>`;
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+  const doc = win.document;
+  doc.title = order.orderNumber;
+
+  const style = doc.createElement("style");
+  style.textContent =
+    "body{font-family:monospace;padding:18px;max-width:300px;margin:0 auto;color:#111}hr{border:none;border-top:1px dashed #999;margin:10px 0}table{width:100%;border-collapse:collapse;font-size:13px}.big{font-size:18px;font-weight:800}.row-total{display:flex;justify-content:space-between;font-size:15px;font-weight:800}";
+  doc.head.replaceChildren(style);
+
+  const body = doc.body;
+  body.replaceChildren();
+
+  const header = doc.createElement("div");
+  header.className = "big";
+  header.textContent = order.orderNumber;
+  body.appendChild(header);
+
+  const sub = doc.createElement("div");
+  const sourceText = tableLabel || order.orderSource.replaceAll("_", " ");
+  sub.textContent = `${sourceText} · ${formatIstAndAge(order.createdAt).timeLabel}`;
+  body.appendChild(sub);
+  body.appendChild(doc.createElement("hr"));
+
+  const table = doc.createElement("table");
+  for (const it of order.items ?? []) {
+    const tr = doc.createElement("tr");
+    const qtyTd = doc.createElement("td");
+    qtyTd.style.cssText = "padding:4px 0;font-weight:700";
+    qtyTd.textContent = `${it.quantity}×`;
+    const nameTd = doc.createElement("td");
+    nameTd.style.cssText = "padding:4px 6px";
+    nameTd.textContent = it.itemName;
+    const priceTd = doc.createElement("td");
+    priceTd.style.cssText = "padding:4px 0;text-align:right";
+    priceTd.textContent = formatINR(it.unitPriceMinorUnits * it.quantity).replace(".00", "");
+    tr.append(qtyTd, nameTd, priceTd);
+    table.appendChild(tr);
+  }
+  body.appendChild(table);
+  body.appendChild(doc.createElement("hr"));
+
+  if (note) {
+    const noteP = doc.createElement("p");
+    const strong = doc.createElement("strong");
+    strong.textContent = "NOTE: ";
+    noteP.append(strong, doc.createTextNode(note));
+    body.appendChild(noteP);
+    body.appendChild(doc.createElement("hr"));
+  }
+
+  const totalDiv = doc.createElement("div");
+  totalDiv.className = "row-total";
+  const totalLabel = doc.createElement("span");
+  totalLabel.textContent = "TOTAL (incl. GST)";
+  const totalValue = doc.createElement("span");
+  totalValue.textContent = formatINR(order.totalMinorUnits);
+  totalDiv.append(totalLabel, totalValue);
+  body.appendChild(totalDiv);
+
+  const payP = doc.createElement("p");
+  payP.style.cssText = "font-size:11px;margin-top:8px";
+  payP.textContent = `Payment: ${order.paymentStatus.toUpperCase()}`;
+  body.appendChild(payP);
+
+  win.focus();
+  win.print();
 }
 
 export function OrderTicketCard({
@@ -223,18 +261,16 @@ export function OrderTicketCard({
         {/* 5-step visual progress bar */}
         {order.status !== "cancelled" && stepIdx >= 0 && (
           <div className="flex items-center gap-1" aria-label={`Order progress: ${order.status}`}>
-            {PROGRESS_STEPS.map((step, i) => (
-              <div
-                key={step}
-                className={`h-1.5 flex-1 rounded-full transition-colors ${
-                  i <= stepIdx
-                    ? order.status === "completed"
-                      ? "bg-success"
-                      : "bg-primary"
-                    : "bg-surface-subtle"
-                }`}
-              />
-            ))}
+            {PROGRESS_STEPS.map((step, i) => {
+              const activeClass = order.status === "completed" ? "bg-success" : "bg-primary";
+              const barClass = i <= stepIdx ? activeClass : "bg-surface-subtle";
+              return (
+                <div
+                  key={step}
+                  className={`h-1.5 flex-1 rounded-full transition-colors ${barClass}`}
+                />
+              );
+            })}
           </div>
         )}
 
