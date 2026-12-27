@@ -1,12 +1,31 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Download, Search, ShieldCheck, ShieldOff, Users } from "lucide-react";
+import {
+  Download,
+  KeyRound,
+  Pencil,
+  Search,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { downloadCsv } from "@/lib/export/csv";
+import {
+  DeleteUserModal,
+  EditUserModal,
+  ResetPasswordModal,
+} from "@/components/admin/admin-user-modals";
 import {
   addPlatformAdminByEmailAction,
   removePlatformAdminAction,
 } from "@/modules/admin/controls";
+import {
+  deletePlatformUserAction,
+  resetPlatformUserPasswordAction,
+  updatePlatformUserAction,
+} from "@/modules/admin/user-actions";
 
 export interface AdminUserRow {
   id: string;
@@ -19,6 +38,12 @@ export interface AdminUserRow {
 }
 
 const ROLE_TABS = ["all", "admin", "member"] as const;
+
+type ActiveModal =
+  | { type: "edit"; user: AdminUserRow }
+  | { type: "password"; user: AdminUserRow }
+  | { type: "delete"; user: AdminUserRow }
+  | null;
 
 function getInitials(name: string | null, email: string): string {
   const source = (name || email).trim();
@@ -36,6 +61,8 @@ export function AdminUsersView({
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<(typeof ROLE_TABS)[number]>("all");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [updating, startTransition] = useTransition();
 
@@ -58,6 +85,16 @@ export function AdminUsersView({
 
   const adminCount = rows.filter((r) => r.isPlatformAdmin).length;
 
+  const openModal = (next: ActiveModal) => {
+    setModalError(null);
+    setActiveModal(next);
+  };
+
+  const closeModal = () => {
+    setModalError(null);
+    setActiveModal(null);
+  };
+
   const toggleAdmin = (user: AdminUserRow) => {
     setPendingId(user.id);
     startTransition(async () => {
@@ -73,6 +110,59 @@ export function AdminUsersView({
       }
       setFeedback({ ok: res.ok, text: res.message });
       setPendingId(null);
+    });
+  };
+
+  const handleEditSave = (user: AdminUserRow, values: { fullName: string; email: string }) => {
+    setModalError(null);
+    setPendingId(user.id);
+    startTransition(async () => {
+      const res = await updatePlatformUserAction(user.id, values);
+      setPendingId(null);
+      if (!res.ok) {
+        setModalError(res.message);
+        return;
+      }
+      setRows((prev) =>
+        prev.map((row) =>
+          row.id === user.id
+            ? { ...row, fullName: values.fullName, email: values.email }
+            : row,
+        ),
+      );
+      setFeedback({ ok: true, text: res.message });
+      closeModal();
+    });
+  };
+
+  const handlePasswordSave = (user: AdminUserRow, newPassword: string) => {
+    setModalError(null);
+    setPendingId(user.id);
+    startTransition(async () => {
+      const res = await resetPlatformUserPasswordAction(user.id, newPassword);
+      setPendingId(null);
+      if (!res.ok) {
+        setModalError(res.message);
+        return;
+      }
+      setFeedback({ ok: true, text: res.message });
+      closeModal();
+    });
+  };
+
+  const handleDeleteConfirm = (user: AdminUserRow) => {
+    setModalError(null);
+    setPendingId(user.id);
+    startTransition(async () => {
+      const res = await deletePlatformUserAction(user.id);
+      setPendingId(null);
+      if (!res.ok) {
+        setModalError(res.message);
+        return;
+      }
+      setRows((prev) => prev.filter((row) => row.id !== user.id));
+      setFeedback({ ok: true, text: res.message });
+      closeModal();
     });
   };
 
@@ -98,7 +188,7 @@ export function AdminUsersView({
             Registered Users ({filtered.length})
           </h2>
           <p className="text-xs text-muted">
-            All accounts synced with your platform ·{" "}
+            Full client support controls: edit details, reset password, promote admin, or remove accounts ·{" "}
             <strong className="text-foreground">{adminCount}</strong> Master{" "}
             {adminCount === 1 ? "Admin" : "Admins"}
           </p>
@@ -153,13 +243,20 @@ export function AdminUsersView({
 
       {feedback && (
         <output
-          className={`block rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
             feedback.ok
               ? "border-success/25 bg-success/10 text-success"
               : "border-danger/25 bg-danger/10 text-danger"
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-[11px] font-bold underline underline-offset-2"
+          >
+            Dismiss
+          </button>
         </output>
       )}
 
@@ -217,34 +314,100 @@ export function AdminUsersView({
                   </div>
                 </div>
 
-                {!user.isYou && (
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    disabled={busy || updating}
-                    onClick={() => toggleAdmin(user)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                      user.isPlatformAdmin
-                        ? "border-danger/25 bg-danger/10 text-danger hover:bg-danger/20"
-                        : "border-primary/25 bg-primary-soft text-primary hover:bg-primary/15"
-                    }`}
+                    disabled={updating}
+                    aria-label={`Edit ${user.email}`}
+                    onClick={() => openModal({ type: "edit", user })}
+                    className="inline-flex h-8 items-center gap-1 rounded-xl border border-border bg-surface px-2.5 text-xs font-semibold text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-50"
                   >
-                    {user.isPlatformAdmin ? (
-                      <>
-                        <ShieldOff className="h-3.5 w-3.5" />
-                        <span>Remove Admin</span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        <span>Make Admin</span>
-                      </>
-                    )}
+                    <Pencil className="h-3 w-3" />
+                    <span>Edit</span>
                   </button>
-                )}
+
+                  <button
+                    type="button"
+                    disabled={updating}
+                    aria-label={`Change password for ${user.email}`}
+                    onClick={() => openModal({ type: "password", user })}
+                    className="inline-flex h-8 items-center gap-1 rounded-xl border border-border bg-surface px-2.5 text-xs font-semibold text-foreground transition-colors hover:border-primary/35 hover:text-primary disabled:opacity-50"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    <span>Password</span>
+                  </button>
+
+                  {!user.isYou && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy || updating}
+                        onClick={() => toggleAdmin(user)}
+                        className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                          user.isPlatformAdmin
+                            ? "border-warning/35 bg-warning/10 text-foreground hover:bg-warning/20"
+                            : "border-primary/25 bg-primary-soft text-primary hover:bg-primary/15"
+                        }`}
+                      >
+                        {user.isPlatformAdmin ? (
+                          <>
+                            <ShieldOff className="h-3.5 w-3.5" />
+                            <span>Remove Admin</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span>Make Admin</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busy || updating}
+                        aria-label={`Delete ${user.email}`}
+                        onClick={() => openModal({ type: "delete", user })}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border bg-surface text-muted transition-colors hover:border-danger/35 hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             );
           })}
         </div>
+      )}
+
+      {activeModal?.type === "edit" && (
+        <EditUserModal
+          user={activeModal.user}
+          saving={updating && pendingId === activeModal.user.id}
+          error={modalError}
+          onClose={closeModal}
+          onSave={(values) => handleEditSave(activeModal.user, values)}
+        />
+      )}
+
+      {activeModal?.type === "password" && (
+        <ResetPasswordModal
+          user={activeModal.user}
+          saving={updating && pendingId === activeModal.user.id}
+          error={modalError}
+          onClose={closeModal}
+          onSave={(pwd) => handlePasswordSave(activeModal.user, pwd)}
+        />
+      )}
+
+      {activeModal?.type === "delete" && (
+        <DeleteUserModal
+          user={activeModal.user}
+          saving={updating && pendingId === activeModal.user.id}
+          error={modalError}
+          onClose={closeModal}
+          onConfirm={() => handleDeleteConfirm(activeModal.user)}
+        />
       )}
     </div>
   );
