@@ -5,7 +5,9 @@ import {
   OrganizationsTable,
   type AdminOrgRow,
 } from "@/components/admin/organizations-table";
+import { ShowcaseSeedPanel } from "@/components/admin/showcase-seed-panel";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
+import { SHOWCASE_VENUES } from "@/modules/admin/showcase-data";
 
 type RawAdminOrg = {
   id: string;
@@ -25,6 +27,8 @@ function countByOrg(rows: Array<{ organization_id: string }> | null): Map<string
   }
   return counts;
 }
+
+const DEMO_SLUG_SET = new Set(SHOWCASE_VENUES.map((v) => v.slug));
 
 async function OrganizationsBody() {
   const admin = createSupabaseAdminClient();
@@ -53,6 +57,7 @@ async function OrganizationsBody() {
   const menuCounts = countByOrg(menuRes.data);
   const qrCounts = countByOrg(qrRes.data);
   const orderCounts = countByOrg(orderRes.data);
+  const existingDemoCount = rawOrgs.filter((r) => DEMO_SLUG_SET.has(r.slug)).length;
 
   const rows: AdminOrgRow[] = rawOrgs.map((row) => ({
     id: row.id,
@@ -68,7 +73,12 @@ async function OrganizationsBody() {
     orderCount: orderCounts.get(row.id) ?? 0,
   }));
 
-  return <OrganizationsTable rows={rows} controlsReady={controlsReady} />;
+  return (
+    <div className="space-y-5">
+      <ShowcaseSeedPanel existingDemoCount={existingDemoCount} />
+      <OrganizationsTable rows={rows} controlsReady={controlsReady} />
+    </div>
+  );
 }
 
 export default function AdminOrganizationsPage() {
