@@ -403,62 +403,40 @@ function buildPrintCardSteps(isWifi: boolean): string {
     .join("");
 }
 
-const SINGLE_PRINT_LAYOUT = {
-  gridCols: "1fr",
-  sheetPad: "10mm 0",
-  heroPad: "12mm 10mm 10mm",
-  eyebrowSize: "8pt",
-  brandSize: "22pt",
-  pillMarginB: "18px",
-  pillSize: "10pt",
-  pillPad: "5px 18px",
-  stagePad: "12px",
-  stageMarginB: "14px",
-  bracketSize: "22px",
-  qrPad: "12px",
-  qrSize: "74mm",
-  labelSize: "24pt",
-  subSize: "9.5pt",
-  stepsMargin: "10px 16px 14px",
-  stepsGap: "8px",
-  stepSize: "8.5pt",
-  stepPad: "4px 10px",
-  stepNumBox: "16px",
-  stepNumSize: "7.5pt",
-  divMarginX: "24mm",
-  divMarginB: "8px",
-  footSize: "7.5pt",
-} as const;
+const PRINT_LAYOUT_KEYS = [
+  "gridCols", "sheetPad", "heroPad", "eyebrowSize", "brandSize",
+  "pillMarginB", "pillSize", "pillPad", "stagePad", "stageMarginB",
+  "bracketSize", "qrPad", "qrSize", "labelSize", "subSize",
+  "stepsMargin", "stepsGap", "stepSize", "stepPad", "stepNumBox",
+  "stepNumSize", "divMarginX", "divMarginB", "footSize",
+] as const;
 
-const GRID_PRINT_LAYOUT = {
-  gridCols: "repeat(2, 1fr)",
-  sheetPad: "0",
-  heroPad: "7mm 6mm 6mm",
-  eyebrowSize: "6pt",
-  brandSize: "13pt",
-  pillMarginB: "10px",
-  pillSize: "7pt",
-  pillPad: "3px 12px",
-  stagePad: "7px",
-  stageMarginB: "8px",
-  bracketSize: "14px",
-  qrPad: "6px",
-  qrSize: "44mm",
-  labelSize: "14pt",
-  subSize: "7pt",
-  stepsMargin: "6px 8px 8px",
-  stepsGap: "4px",
-  stepSize: "6pt",
-  stepPad: "2px 6px",
-  stepNumBox: "11px",
-  stepNumSize: "5.5pt",
-  divMarginX: "14mm",
-  divMarginB: "5px",
-  footSize: "5.5pt",
-} as const;
+type PrintLayoutKey = (typeof PRINT_LAYOUT_KEYS)[number];
+type PrintLayout = Record<PrintLayoutKey, string>;
+
+const SINGLE_VALS = [
+  "1fr", "10mm 0", "12mm 10mm 10mm", "8pt", "22pt",
+  "18px", "10pt", "5px 18px", "12px", "14px",
+  "22px", "12px", "74mm", "24pt", "9.5pt",
+  "10px 16px 14px", "8px", "8.5pt", "4px 10px", "16px",
+  "7.5pt", "24mm", "8px", "7.5pt",
+] as const;
+
+const GRID_VALS = [
+  "repeat(2, 1fr)", "0", "7mm 6mm 6mm", "6pt", "13pt",
+  "10px", "7pt", "3px 12px", "7px", "8px",
+  "14px", "6px", "44mm", "14pt", "7pt",
+  "6px 8px 8px", "4px", "6pt", "2px 6px", "11px",
+  "5.5pt", "14mm", "5px", "5.5pt",
+] as const;
+
+function resolvePrintLayout(isSingle: boolean): PrintLayout {
+  const vals = isSingle ? SINGLE_VALS : GRID_VALS;
+  return Object.fromEntries(PRINT_LAYOUT_KEYS.map((k, i) => [k, vals[i]])) as PrintLayout;
+}
 
 function buildPrintStyles(theme: StandeeTheme, isSingle: boolean): string {
-  const m = isSingle ? SINGLE_PRINT_LAYOUT : GRID_PRINT_LAYOUT;
+  const m = resolvePrintLayout(isSingle);
   const heroBg = theme.isDark
     ? `radial-gradient(circle at 50% 0%, ${theme.accentSoft}, transparent 75%)`
     : `linear-gradient(135deg, ${theme.headerStart}, ${theme.headerEnd})`;
