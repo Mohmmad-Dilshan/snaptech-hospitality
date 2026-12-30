@@ -391,6 +391,7 @@ async function CustomerQrContent({
 
       {safeGoogleReviewUrl && (
         <GoogleReviewBanner
+          token={rawToken}
           venueName={venueDisplayName}
           reviewUrl={safeGoogleReviewUrl}
         />
