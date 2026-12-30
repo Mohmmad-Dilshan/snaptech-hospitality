@@ -68,6 +68,44 @@ function resolveOrderAndLoyalty(
   };
 }
 
+function resolveVenueBranding(
+  branding: {
+    banner_url?: string | null;
+    logo_url?: string | null;
+    promo_banner_text?: string | null;
+    instagram_url?: string | null;
+    whatsapp_number?: string | null;
+    maps_url?: string | null;
+    facebook_url?: string | null;
+  } | null,
+) {
+  const bannerUrl = branding?.banner_url
+    ? buildOptimizedCloudinaryUrl(branding.banner_url)
+    : null;
+  const logoUrl = branding?.logo_url
+    ? buildOptimizedCloudinaryUrl(branding.logo_url)
+    : null;
+  const promoText = branding?.promo_banner_text?.trim() || null;
+  const socialLinks = {
+    instagramUrl: branding?.instagram_url ?? null,
+    whatsappNumber: branding?.whatsapp_number ?? null,
+    mapsUrl: branding?.maps_url ?? null,
+    facebookUrl: branding?.facebook_url ?? null,
+  };
+  const hasSocialLinks = resolveVenueSocialLinks(socialLinks).length > 0;
+  const safeGoogleReviewUrl = isSafeGoogleReviewUrl(socialLinks.mapsUrl)
+    ? socialLinks.mapsUrl!.trim()
+    : null;
+  return {
+    bannerUrl,
+    logoUrl,
+    promoText,
+    socialLinks,
+    hasSocialLinks,
+    safeGoogleReviewUrl,
+  };
+}
+
 async function CustomerQrContent({
   searchParams,
 }: Readonly<{
@@ -258,24 +296,14 @@ async function CustomerQrContent({
       pinRes.data?.table_pin_code,
   );
 
-  const branding = brandingRes.error ? null : brandingRes.data;
-  const bannerUrl = branding?.banner_url
-    ? buildOptimizedCloudinaryUrl(branding.banner_url)
-    : null;
-  const logoUrl = branding?.logo_url
-    ? buildOptimizedCloudinaryUrl(branding.logo_url)
-    : null;
-  const promoText = branding?.promo_banner_text?.trim() || null;
-  const socialLinks = {
-    instagramUrl: branding?.instagram_url ?? null,
-    whatsappNumber: branding?.whatsapp_number ?? null,
-    mapsUrl: branding?.maps_url ?? null,
-    facebookUrl: branding?.facebook_url ?? null,
-  };
-  const hasSocialLinks = resolveVenueSocialLinks(socialLinks).length > 0;
-  const safeGoogleReviewUrl = isSafeGoogleReviewUrl(socialLinks.mapsUrl)
-    ? socialLinks.mapsUrl!.trim()
-    : null;
+  const {
+    bannerUrl,
+    logoUrl,
+    promoText,
+    socialLinks,
+    hasSocialLinks,
+    safeGoogleReviewUrl,
+  } = resolveVenueBranding(brandingRes.error ? null : brandingRes.data);
   const venueDisplayName = orgName ?? "our venue";
 
   return (
