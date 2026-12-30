@@ -5,6 +5,10 @@ import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { addMinorUnits, toMinorUnits } from "@/lib/money";
 import { hashQrToken } from "@/lib/qr/token";
 import { calculateMenuLineTotal } from "@/modules/menu/pricing";
+import {
+  normalizePhoneKey,
+  resolveMainMenuOrderMode,
+} from "@/modules/crm/loyalty";
 import { formatCustomerOrderNotes } from "@/modules/orders/customer-notes";
 
 const customerOrderSchema = z.object({
@@ -66,6 +70,45 @@ export async function POST(request: Request) {
       { error: { code: "INVALID_QR", message: "This QR code is inactive or invalid." } },
       { status: 404 },
     );
+  }
+
+  // Enforce Instagram bio / Main Menu link ordering policy server-side
+  const isMainMenuLink = qr.resource_type === "menu";
+  let effectiveQrLabel = qr.label;
+  if (isMainMenuLink) {
+    const modeRes = await admin
+      .from("business_profiles")
+      .select("main_menu_order_mode")
+      .eq("organization_id", qr.organization_id)
+      .maybeSingle();
+    const mode = modeRes.error
+      ? "view_only"
+      : resolveMainMenuOrderMode(modeRes.data?.main_menu_order_mode);
+    if (mode === "view_only") {
+      return NextResponse.json(
+        {
+          error: {
+            code: "VIEW_ONLY_MENU",
+            message:
+              "This menu link is view-only. Please scan a table or room QR at the venue to place an order.",
+          },
+        },
+        { status: 403 },
+      );
+    }
+    const cleanPhone = normalizePhoneKey(parsed.data.customerPhone);
+    if (!parsed.data.customerName || parsed.data.customerName.trim().length < 2 || !cleanPhone) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "CONTACT_REQUIRED",
+            message: "Name and a valid 10-digit mobile number are required for takeaway orders.",
+          },
+        },
+        { status: 400 },
+      );
+    }
+    effectiveQrLabel = `TAKEAWAY · ${qr.label}`;
   }
 
   // Idempotency check: return existing order if retry submitted
@@ -185,7 +228,7 @@ export async function POST(request: Request) {
       tax_minor_units: taxTotal,
       total_minor_units: grandTotal,
       customer_notes: formatCustomerOrderNotes({
-        qrLabel: qr.label,
+        qrLabel: effectiveQrLabel,
         customerName: parsed.data.customerName,
         customerPhone: parsed.data.customerPhone,
         notes: parsed.data.notes,

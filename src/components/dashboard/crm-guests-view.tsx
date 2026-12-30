@@ -1,8 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { HeartHandshake, Phone, Repeat, Search, Star, UserRound } from "lucide-react";
+import { Gift, HeartHandshake, Phone, Repeat, Search, Star, UserRound } from "lucide-react";
 import { formatINR } from "@/lib/money";
+import {
+  computeLoyaltyProgress,
+  type LoyaltyConfig,
+} from "@/modules/crm/loyalty";
 import type { GuestSummary } from "@/modules/crm/parse-guests";
 
 export interface FeedbackEntryRow {
@@ -15,9 +19,11 @@ export interface FeedbackEntryRow {
 export function CrmGuestsView({
   guests,
   feedbackList = [],
+  loyaltyConfig,
 }: Readonly<{
   guests: GuestSummary[];
   feedbackList?: FeedbackEntryRow[];
+  loyaltyConfig?: LoyaltyConfig;
 }>) {
   const [query, setQuery] = useState("");
   const [repeatOnly, setRepeatOnly] = useState(false);
@@ -206,9 +212,40 @@ export function CrmGuestsView({
                     </div>
                   </div>
                   <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-bold text-foreground tabular-nums">
-                    {guest.visitCount} {guest.visitCount === 1 ? "visit" : "visits"}
+                    {guest.visitCount} {guest.visitCount === 1 ? "order" : "orders"}
                   </span>
                 </div>
+
+                {loyaltyConfig?.enabled && (() => {
+                  const prog = computeLoyaltyProgress(
+                    guest.visitCount,
+                    loyaltyConfig.targetOrders,
+                    loyaltyConfig.rewardLabel,
+                  );
+                  return (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
+                        <span
+                          className={`inline-flex items-center gap-1 ${
+                            prog.unlocked ? "text-success" : "text-primary"
+                          }`}
+                        >
+                          <Gift className="h-3 w-3 shrink-0" />
+                          {prog.unlocked
+                            ? `${prog.rewardLabel} Unlocked (${prog.rewardsEarned}×)`
+                            : `${prog.orderCount}/${prog.targetOrders} for ${prog.rewardLabel}`}
+                        </span>
+                        <span className="text-muted tabular-nums">{prog.progressPercent}%</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+                        <div
+                          className={`h-full rounded-full ${prog.unlocked ? "bg-success" : "bg-primary"}`}
+                          style={{ width: `${prog.progressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex items-center justify-between border-t border-border/70 pt-2.5 text-xs">
                   <span className="text-muted">Last: {guest.lastVisitAt.slice(0, 10)}</span>

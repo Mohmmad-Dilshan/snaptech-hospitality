@@ -13,6 +13,11 @@ import {
 } from "@/components/customer/customer-menu-cart";
 import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
 import { resolveVenueSocialLinks } from "@/lib/social/links";
+import {
+  DEFAULT_LOYALTY_CONFIG,
+  resolveMainMenuOrderMode,
+  type LoyaltyConfig,
+} from "@/modules/crm/loyalty";
 
 type RawCustomerMenuRow = {
   id: string;
@@ -167,7 +172,7 @@ async function CustomerQrContent({
     qr.resource_type === "room" ||
     qr.resource_type === "reception";
 
-  const [flagRes, orgPayRes, cfgRes, brandingRes] = await Promise.all([
+  const [flagRes, orgPayRes, cfgRes, brandingRes, loyaltyRes] = await Promise.all([
     admin
       .from("platform_feature_flags")
       .select("is_enabled")
@@ -190,6 +195,13 @@ async function CustomerQrContent({
       )
       .eq("organization_id", qr.organization_id)
       .maybeSingle(),
+    admin
+      .from("business_profiles")
+      .select(
+        "main_menu_order_mode, loyalty_enabled, loyalty_target_orders, loyalty_reward_label",
+      )
+      .eq("organization_id", qr.organization_id)
+      .maybeSingle(),
   ]);
   const onlinePaymentsEnabled = Boolean(
     flagRes.data?.is_enabled &&
@@ -197,6 +209,23 @@ async function CustomerQrContent({
       !cfgRes.error &&
       cfgRes.data?.is_configured,
   );
+
+  const loyaltyRow = loyaltyRes.error ? null : loyaltyRes.data;
+  const isMainMenuLink = qr.resource_type === "menu";
+  const mainMenuMode = loyaltyRow
+    ? resolveMainMenuOrderMode(loyaltyRow.main_menu_order_mode)
+    : "view_only";
+  const orderingMode: "dine_in" | "takeaway" | "view_only" = isMainMenuLink
+    ? mainMenuMode
+    : "dine_in";
+  const loyaltyConfig: LoyaltyConfig = {
+    enabled: Boolean(loyaltyRow?.loyalty_enabled),
+    targetOrders: Number(
+      loyaltyRow?.loyalty_target_orders ?? DEFAULT_LOYALTY_CONFIG.targetOrders,
+    ),
+    rewardLabel:
+      loyaltyRow?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
+  };
 
   const branding = brandingRes.error ? null : brandingRes.data;
   const bannerUrl = branding?.banner_url
@@ -303,6 +332,8 @@ async function CustomerQrContent({
         tableLabel={qr.label}
         showQuickService={showQuickService}
         onlinePaymentsEnabled={onlinePaymentsEnabled}
+        orderingMode={orderingMode}
+        loyaltyConfig={loyaltyConfig}
       />
     </div>
   );

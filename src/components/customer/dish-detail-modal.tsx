@@ -16,12 +16,14 @@ export function DishDetailModal({
   item,
   qty,
   lang,
+  viewOnly = false,
   onClose,
   onChangeQty,
 }: Readonly<{
   item: PublicMenuItem;
   qty: number;
   lang: CustomerLang;
+  viewOnly?: boolean;
   onClose: () => void;
   onChangeQty: (id: string, delta: number) => void;
 }>) {
@@ -113,7 +115,16 @@ export function DishDetailModal({
               )}
             </div>
 
-            {qty === 0 ? (
+            {viewOnly && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="btn-secondary !h-11 !px-5 !text-xs"
+              >
+                {copy.close}
+              </button>
+            )}
+            {!viewOnly && qty === 0 && (
               <button
                 type="button"
                 onClick={() => onChangeQty(item.id, 1)}
@@ -122,7 +133,8 @@ export function DishDetailModal({
                 <Plus className="h-4 w-4" />
                 {copy.addToOrder}
               </button>
-            ) : (
+            )}
+            {!viewOnly && qty > 0 && (
               <div className="inline-flex h-11 items-center gap-4 rounded-xl bg-primary px-4 text-white">
                 <button
                   type="button"
