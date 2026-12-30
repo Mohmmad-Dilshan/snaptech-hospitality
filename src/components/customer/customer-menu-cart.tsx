@@ -310,6 +310,22 @@ function getContactPlaceholders(
   };
 }
 
+function resolveWaterAddHandler(
+  isViewOnly: boolean,
+  onChangeQty: (id: string, delta: number) => void,
+): ((itemId: string, qty: number) => void) | undefined {
+  if (isViewOnly) return undefined;
+  return (itemId, qty) => onChangeQty(itemId, qty);
+}
+
+function readSafeStorageItem(key: string): string | null {
+  try {
+    return globalThis.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function CustomerMenuCart({
   token,
   items,
@@ -347,13 +363,7 @@ export function CustomerMenuCart({
   const [cartOverride, setCartOverride] = useState<Record<string, number> | null>(null);
   const storedCartRaw = useSyncExternalStore(
     () => () => {},
-    () => {
-      try {
-        return globalThis.localStorage.getItem(getCartStorageKey(token));
-      } catch {
-        return null;
-      }
-    },
+    () => readSafeStorageItem(getCartStorageKey(token)),
     () => null,
   );
   const cart = useMemo(
@@ -761,11 +771,7 @@ export function CustomerMenuCart({
           lang={lang}
           waterConfig={waterConfig}
           matchedBottleItem={matchedBottleItem}
-          onAddBottleToCart={
-            isViewOnly
-              ? undefined
-              : (itemId, qty) => changeQty(itemId, qty)
-          }
+          onAddBottleToCart={resolveWaterAddHandler(isViewOnly, changeQty)}
         />
       )}
 
