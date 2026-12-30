@@ -1,4 +1,4 @@
-import { randomBytes } from "crypto";
+import { randomBytes, timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
@@ -10,6 +10,18 @@ import {
   resolveMainMenuOrderMode,
 } from "@/modules/crm/loyalty";
 import { formatCustomerOrderNotes } from "@/modules/orders/customer-notes";
+import {
+  DEFAULT_ORDER_RATE_LIMIT_PER_MIN,
+  clampOrderRateLimit,
+  normalizeTablePin,
+} from "@/modules/orders/security";
+
+function isMatchingPin(submitted: string, expected: string): boolean {
+  const a = Buffer.from(submitted, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
 
 const customerOrderSchema = z.object({
   token: z.string().trim().min(10),
@@ -20,6 +32,7 @@ const customerOrderSchema = z.object({
     .trim()
     .max(20)
     .optional(),
+  tablePin: z.string().trim().max(10).optional(),
   notes: z.string().trim().max(300).optional(),
   items: z
     .array(
@@ -111,13 +124,74 @@ export async function POST(request: Request) {
     effectiveQrLabel = `TAKEAWAY · ${qr.label}`;
   }
 
-  // Idempotency check: return existing order if retry submitted
+  // Load optional Table PIN & per-minute anti-spam limit (graceful fallback before migration 0018)
+  const securityRes = await admin
+    .from("business_profiles")
+    .select("table_pin_enabled, table_pin_code, order_rate_limit_per_min")
+    .eq("organization_id", qr.organization_id)
+    .maybeSingle();
+
+  const rateLimitPerMin = securityRes.error
+    ? DEFAULT_ORDER_RATE_LIMIT_PER_MIN
+    : clampOrderRateLimit(securityRes.data?.order_rate_limit_per_min);
+
+  const tablePinEnabled = Boolean(!securityRes.error && securityRes.data?.table_pin_enabled);
+  const expectedPin = securityRes.error ? "" : normalizeTablePin(securityRes.data?.table_pin_code);
+
+  // Enforce optional 4-digit Table PIN on dine-in / room / counter QRs
+  if (!isMainMenuLink && tablePinEnabled && expectedPin) {
+    const submittedPin = normalizeTablePin(parsed.data.tablePin);
+    if (!submittedPin || !isMatchingPin(submittedPin, expectedPin)) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "INVALID_TABLE_PIN",
+            message: "Invalid or missing 4-digit Table PIN. Ask our staff for today's PIN.",
+          },
+        },
+        { status: 403 },
+      );
+    }
+  }
+
+  // Idempotency check: return existing order before counting rate limit
   const { data: existingOrder } = await admin
     .from("orders")
     .select("id, order_number, status, total_minor_units")
     .eq("organization_id", qr.organization_id)
     .eq("idempotency_key", parsed.data.idempotencyKey)
     .maybeSingle();
+
+  if (!existingOrder) {
+    // DB-backed sliding 60s anti-spam rate limit scoped per table/QR label
+    const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
+    let countQuery = admin
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", qr.organization_id)
+      .neq("status", "cancelled")
+      .gte("created_at", oneMinuteAgo);
+
+    if (qr.resource_type === "table" && qr.resource_id) {
+      countQuery = countQuery.eq("table_id", qr.resource_id);
+    } else {
+      countQuery = countQuery.ilike("customer_notes", `[${effectiveQrLabel}]%`);
+    }
+
+    const recentRes = await countQuery;
+    if (!recentRes.error && (recentRes.count ?? 0) >= rateLimitPerMin) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "TOO_MANY_REQUESTS",
+            message:
+              "Too many orders placed from this QR in a minute. Please wait a moment or ask our staff.",
+          },
+        },
+        { status: 429 },
+      );
+    }
+  }
 
   if (existingOrder) {
     return NextResponse.json({

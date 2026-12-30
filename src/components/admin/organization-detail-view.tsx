@@ -31,6 +31,10 @@ import {
 } from "@/modules/features/constants";
 import type { OrgSubscriptionLifecycle } from "@/modules/subscriptions/lifecycle";
 import { OrgSubscriptionControlCard } from "@/components/admin/org-subscription-control";
+import {
+  OrgOrderSecurityControlCard,
+  type AdminOrgSecuritySnapshot,
+} from "@/components/admin/org-order-security-control";
 
 export interface OrgDetailData {
   id: string;
@@ -44,6 +48,7 @@ export interface OrgDetailData {
   controlsReady: boolean;
   gatewayConnected: boolean;
   lifecycle: OrgSubscriptionLifecycle;
+  securityControls: AdminOrgSecuritySnapshot;
   branding: {
     bannerUrl: string | null;
     logoUrl: string | null;
@@ -365,6 +370,12 @@ export function OrganizationDetailView({
             lifecycle: nextLifecycle,
           }))
         }
+      />
+
+      {/* Master Admin Remote Order Security, Bio Mode & Loyalty Controls */}
+      <OrgOrderSecurityControlCard
+        organizationId={data.id}
+        initial={data.securityControls}
       />
 
       {/* 6 Live Business KPIs */}

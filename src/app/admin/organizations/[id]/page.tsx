@@ -7,6 +7,12 @@ import {
   type OrgDetailData,
 } from "@/components/admin/organization-detail-view";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
+import { DEFAULT_LOYALTY_CONFIG, resolveMainMenuOrderMode } from "@/modules/crm/loyalty";
+import {
+  DEFAULT_ORDER_RATE_LIMIT_PER_MIN,
+  clampOrderRateLimit,
+  normalizeTablePin,
+} from "@/modules/orders/security";
 import { computeOrgSubscriptionLifecycle } from "@/modules/subscriptions/lifecycle";
 
 type RawOrg = {
@@ -51,6 +57,7 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
     serviceRes,
     gatewayRes,
     subRes,
+    secRes,
   ] = await Promise.all([
     admin
       .from("organizations")
@@ -119,6 +126,13 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
       .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    admin
+      .from("business_profiles")
+      .select(
+        "table_pin_enabled, table_pin_code, order_rate_limit_per_min, main_menu_order_mode, loyalty_enabled, loyalty_target_orders, loyalty_reward_label",
+      )
+      .eq("organization_id", orgId)
+      .maybeSingle(),
   ]);
 
   let rawOrg = orgRes.data as RawOrg | null;
@@ -146,6 +160,22 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
       : null,
   );
 
+  const secRow = secRes.error ? null : secRes.data;
+  const securityControls = {
+    tablePinEnabled: Boolean(secRow?.table_pin_enabled),
+    tablePinCode: normalizeTablePin(secRow?.table_pin_code) || null,
+    orderRateLimitPerMin: secRow
+      ? clampOrderRateLimit(secRow.order_rate_limit_per_min)
+      : DEFAULT_ORDER_RATE_LIMIT_PER_MIN,
+    mainMenuOrderMode: resolveMainMenuOrderMode(secRow?.main_menu_order_mode),
+    loyaltyEnabled: Boolean(secRow?.loyalty_enabled),
+    loyaltyTargetOrders: Number(
+      secRow?.loyalty_target_orders ?? DEFAULT_LOYALTY_CONFIG.targetOrders,
+    ),
+    loyaltyRewardLabel:
+      secRow?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
+  };
+
   const rawMenus = (menuRes.data ?? []) as RawMenuRow[];
   const rawQrs = qrRes.data ?? [];
   const rawOrders = ordersRes.data ?? [];
@@ -172,6 +202,7 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
     controlsReady,
     gatewayConnected: Boolean(!gatewayRes.error && gatewayRes.data?.is_configured),
     lifecycle,
+    securityControls,
     branding: {
       bannerUrl: brandingRes.data?.banner_url ?? null,
       logoUrl: brandingRes.data?.logo_url ?? null,

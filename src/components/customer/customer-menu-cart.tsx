@@ -64,10 +64,50 @@ interface CustomerMenuCartProps {
   readonly onlinePaymentsEnabled?: boolean;
   readonly orderingMode?: "dine_in" | "takeaway" | "view_only";
   readonly loyaltyConfig?: LoyaltyConfig;
+  readonly tablePinRequired?: boolean;
 }
 
 function getGuestPhoneStorageKey(token: string): string {
   return `snaptech_guest_phone_${token.slice(0, 16)}`;
+}
+
+function getTablePinStorageKey(token: string): string {
+  return `snaptech_table_pin_${token.slice(0, 16)}`;
+}
+
+function persistTablePin(token: string, pin: string): void {
+  try {
+    if (pin.length === 4) {
+      globalThis.localStorage.setItem(getTablePinStorageKey(token), pin);
+    } else {
+      globalThis.localStorage.removeItem(getTablePinStorageKey(token));
+    }
+  } catch {
+    // Ignore storage quota/privacy restrictions.
+  }
+}
+
+function validateCartSubmission(args: {
+  isViewOnly: boolean;
+  isTakeaway: boolean;
+  needPin: boolean;
+  customerName: string;
+  customerPhone: string;
+  tablePin: string;
+}): string | null {
+  if (args.isViewOnly) {
+    return "This menu link is view-only. Please scan a table QR to order.";
+  }
+  if (
+    args.isTakeaway &&
+    (args.customerName.trim().length < 2 || !normalizePhoneKey(args.customerPhone))
+  ) {
+    return "Please enter your name and a valid 10-digit mobile number for takeaway.";
+  }
+  if (args.needPin && !/^\d{4}$/.test(args.tablePin.replaceAll(/\D/g, ""))) {
+    return "Please enter today's 4-digit Table PIN shown at the counter.";
+  }
+  return null;
 }
 
 function persistGuestPhone(token: string, phone: string): void {
@@ -271,9 +311,11 @@ export function CustomerMenuCart({
   onlinePaymentsEnabled = false,
   orderingMode = "dine_in",
   loyaltyConfig,
+  tablePinRequired = false,
 }: CustomerMenuCartProps) {
   const isViewOnly = orderingMode === "view_only";
   const isTakeaway = orderingMode === "takeaway";
+  const needPin = Boolean(tablePinRequired && !isViewOnly && !isTakeaway);
   const [lang, setLang] = useState<CustomerLang>("en");
   const copy = CUSTOMER_COPY[lang];
   const { namePlaceholder, phonePlaceholder } = getContactPlaceholders(isTakeaway, copy);
@@ -316,11 +358,24 @@ export function CustomerMenuCart({
     },
     () => "",
   );
+  const storedTablePin = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return globalThis.localStorage.getItem(getTablePinStorageKey(token)) ?? "";
+      } catch {
+        return "";
+      }
+    },
+    () => "",
+  );
   const [notes, setNotes] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [phoneOverride, setPhoneOverride] = useState<string | null>(null);
+  const [pinOverride, setPinOverride] = useState<string | null>(null);
   const customerPhone = phoneOverride ?? storedGuestPhone;
   const setCustomerPhone = (val: string) => setPhoneOverride(val);
+  const tablePin = pinOverride ?? storedTablePin;
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [trackedOrders, setTrackedOrders] = useState<TrackedOrder[]>([]);
@@ -553,14 +608,19 @@ export function CustomerMenuCart({
 
   const placeOrder = async () => {
     setError(null);
-    if (isViewOnly) {
-      setError("This menu link is view-only. Please scan a table QR to order.");
+    const validationErr = validateCartSubmission({
+      isViewOnly,
+      isTakeaway,
+      needPin,
+      customerName,
+      customerPhone,
+      tablePin,
+    });
+    if (validationErr) {
+      setError(validationErr);
       return;
     }
-    if (isTakeaway && (customerName.trim().length < 2 || !normalizePhoneKey(customerPhone))) {
-      setError("Please enter your name and a valid 10-digit mobile number for takeaway.");
-      return;
-    }
+    const cleanPin = tablePin.replaceAll(/\D/g, "");
     setPlacing(true);
     try {
       const idempotencyKey =
@@ -573,6 +633,7 @@ export function CustomerMenuCart({
         idempotencyKey,
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
+        tablePin: needPin ? cleanPin : undefined,
         notes: notes.trim() || undefined,
         items: cartItems.map(({ item, qty }) => ({
           menuItemId: item.id,
@@ -587,8 +648,15 @@ export function CustomerMenuCart({
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data?.error?.code === "INVALID_TABLE_PIN") {
+          setPinOverride("");
+          persistTablePin(token, "");
+        }
         setError(data?.error?.message ?? "Could not place your order.");
         return;
+      }
+      if (needPin && cleanPin.length === 4) {
+        persistTablePin(token, cleanPin);
       }
       if (customerPhone.trim()) {
         persistGuestPhone(token, customerPhone);
@@ -1136,6 +1204,31 @@ export function CustomerMenuCart({
                 className="input-field !text-xs"
               />
             </div>
+
+            {needPin && (
+              <div className="rounded-2xl border border-primary/25 bg-primary-soft/60 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="checkout-table-pin"
+                    className="text-xs font-bold text-primary"
+                  >
+                    Today&apos;s 4-Digit Table PIN *
+                  </label>
+                  <span className="text-[10px] font-medium text-muted">Ask staff at counter</span>
+                </div>
+                <input
+                  id="checkout-table-pin"
+                  value={tablePin}
+                  onChange={(e) =>
+                    setPinOverride(e.target.value.replaceAll(/\D/g, "").slice(0, 4))
+                  }
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder="Enter 4-digit PIN (e.g. 4829)"
+                  className="input-field !bg-surface !text-center font-mono !text-sm !font-extrabold tracking-[0.35em]"
+                />
+              </div>
+            )}
 
             <input
               value={notes}

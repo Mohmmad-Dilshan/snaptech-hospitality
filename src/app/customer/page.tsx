@@ -201,7 +201,7 @@ async function CustomerQrContent({
     qr.resource_type === "room" ||
     qr.resource_type === "reception";
 
-  const [flagRes, orgPayRes, cfgRes, brandingRes, loyaltyRes] = await Promise.all([
+  const [flagRes, orgPayRes, cfgRes, brandingRes, loyaltyRes, pinRes] = await Promise.all([
     admin
       .from("platform_feature_flags")
       .select("is_enabled")
@@ -231,6 +231,11 @@ async function CustomerQrContent({
       )
       .eq("organization_id", qr.organization_id)
       .maybeSingle(),
+    admin
+      .from("business_profiles")
+      .select("table_pin_enabled, table_pin_code")
+      .eq("organization_id", qr.organization_id)
+      .maybeSingle(),
   ]);
   const onlinePaymentsEnabled = Boolean(
     flagRes.data?.is_enabled &&
@@ -243,6 +248,12 @@ async function CustomerQrContent({
   const { orderingMode, loyaltyConfig } = resolveOrderAndLoyalty(
     qr.resource_type,
     loyaltyRow,
+  );
+  const tablePinRequired = Boolean(
+    orderingMode === "dine_in" &&
+      !pinRes.error &&
+      pinRes.data?.table_pin_enabled &&
+      pinRes.data?.table_pin_code,
   );
 
   const branding = brandingRes.error ? null : brandingRes.data;
@@ -352,6 +363,7 @@ async function CustomerQrContent({
         onlinePaymentsEnabled={onlinePaymentsEnabled}
         orderingMode={orderingMode}
         loyaltyConfig={loyaltyConfig}
+        tablePinRequired={tablePinRequired}
       />
     </div>
   );

@@ -6,6 +6,7 @@ import {
   type FeedbackEntryRow,
 } from "@/components/dashboard/crm-guests-view";
 import { LoyaltyBioSettingsCard } from "@/components/dashboard/loyalty-bio-settings-card";
+import { OrderSecurityCard } from "@/components/dashboard/order-security-card";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
@@ -15,6 +16,12 @@ import {
   type LoyaltyConfig,
 } from "@/modules/crm/loyalty";
 import { buildGuestDirectory } from "@/modules/crm/parse-guests";
+import {
+  DEFAULT_ORDER_RATE_LIMIT_PER_MIN,
+  clampOrderRateLimit,
+  normalizeTablePin,
+  type OrderSecurityConfig,
+} from "@/modules/orders/security";
 
 async function CrmLiveContent() {
   const ctx = await getAuthenticatedContext();
@@ -33,7 +40,7 @@ async function CrmLiveContent() {
   }
 
   const supabase = await createSupabaseServerClient();
-  const [ordersRes, feedbackRes, settingsRes, redemptionsRes] = await Promise.all([
+  const [ordersRes, feedbackRes, settingsRes, redemptionsRes, securityRes] = await Promise.all([
     supabase
       .from("orders")
       .select("total_minor_units, status, customer_notes, created_at")
@@ -58,6 +65,11 @@ async function CrmLiveContent() {
       .select("phone_key")
       .eq("organization_id", ctx.organizationId)
       .limit(5000),
+    supabase
+      .from("business_profiles")
+      .select("table_pin_enabled, table_pin_code, order_rate_limit_per_min")
+      .eq("organization_id", ctx.organizationId)
+      .maybeSingle(),
   ]);
 
   const redeemedByPhone: Record<string, number> = {};
@@ -78,6 +90,18 @@ async function CrmLiveContent() {
     rewardLabel: s?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
   };
 
+  const securityMigrationReady = !securityRes.error;
+  const secRow = securityRes.error ? null : securityRes.data;
+  const securityConfig: OrderSecurityConfig = {
+    tablePinEnabled: Boolean(secRow?.table_pin_enabled),
+    tablePinCode: normalizeTablePin(secRow?.table_pin_code) || null,
+    orderRateLimitPerMin: secRow
+      ? clampOrderRateLimit(secRow.order_rate_limit_per_min)
+      : DEFAULT_ORDER_RATE_LIMIT_PER_MIN,
+  };
+  const canEditSecurity =
+    ctx.roleKey === "owner" || ctx.roleKey === "admin" || ctx.roleKey === "manager";
+
   const guests = buildGuestDirectory(
     (ordersRes.data ?? []).map((row) => ({
       totalMinorUnits: Number(row.total_minor_units ?? 0),
@@ -96,6 +120,11 @@ async function CrmLiveContent() {
 
   return (
     <div className="space-y-5">
+      <OrderSecurityCard
+        initialConfig={securityConfig}
+        migrationReady={securityMigrationReady}
+        canEdit={canEditSecurity}
+      />
       <LoyaltyBioSettingsCard
         initialMode={mainMenuMode}
         initialLoyalty={loyaltyConfig}

@@ -104,9 +104,81 @@ export async function markOrderPaidAction(
   }
 
   revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/billing");
   revalidatePath("/dashboard/analytics");
   revalidatePath("/dashboard");
   return { ok: true, message: `Payment recorded via ${method.toUpperCase()}.` };
+}
+
+export async function markTableOrdersPaidAction(
+  orderIds: string[],
+  method: "cash" | "upi" | "card",
+): Promise<OrderUpdateResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId || !ctx.outletId) {
+    return { ok: false, message: "Unauthorized." };
+  }
+  const uniqueIds = Array.from(new Set(orderIds.filter(Boolean))).slice(0, 50);
+  if (uniqueIds.length === 0) {
+    return { ok: false, message: "No unpaid orders selected." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: orders, error: fetchErr } = await supabase
+    .from("orders")
+    .select("id, outlet_id, total_minor_units, payment_status, status")
+    .eq("organization_id", ctx.organizationId)
+    .in("id", uniqueIds);
+
+  if (fetchErr || !orders) {
+    return { ok: false, message: fetchErr?.message ?? "Could not load table orders." };
+  }
+
+  const unpaid = orders.filter(
+    (o) => o.status !== "cancelled" && o.payment_status !== "paid",
+  );
+  if (unpaid.length === 0) {
+    return { ok: true, message: "All selected orders are already paid." };
+  }
+
+  const paymentRows = unpaid.map((order) => ({
+    organization_id: ctx.organizationId,
+    outlet_id: order.outlet_id,
+    order_id: order.id,
+    method,
+    status: "verified",
+    amount_minor_units: order.total_minor_units,
+    webhook_verified: false,
+    idempotency_key: `manual_${order.id}_${method}`,
+    recorded_by: ctx.userId,
+  }));
+
+  const { error: payErr } = await supabase.from("payments").insert(paymentRows);
+  if (payErr) {
+    return { ok: false, message: payErr.message };
+  }
+
+  const { error: updErr } = await supabase
+    .from("orders")
+    .update({ payment_status: "paid" })
+    .eq("organization_id", ctx.organizationId)
+    .in(
+      "id",
+      unpaid.map((o) => o.id),
+    );
+
+  if (updErr) {
+    return { ok: false, message: updErr.message };
+  }
+
+  revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/billing");
+  revalidatePath("/dashboard/analytics");
+  revalidatePath("/dashboard");
+  return {
+    ok: true,
+    message: `Settled ${unpaid.length} order${unpaid.length === 1 ? "" : "s"} via ${method.toUpperCase()}.`,
+  };
 }
 
 export async function resolveServiceRequestAction(
