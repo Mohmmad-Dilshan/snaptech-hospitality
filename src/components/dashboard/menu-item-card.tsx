@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   Clock,
   Copy,
@@ -34,7 +33,6 @@ export function MenuItemCard({
   onEdit,
   onDelete,
 }: MenuItemCardProps) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const discount = computeDiscountInfo(
     item.basePriceMinorUnits,
     item.compareAtPriceMinorUnits,
@@ -160,38 +158,15 @@ export function MenuItemCard({
             Edit
           </button>
 
-          {confirmDelete ? (
-            <div className="inline-flex items-center gap-1">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setConfirmDelete(false);
-                  onDelete(item);
-                }}
-                className="inline-flex h-7 items-center rounded-full bg-danger px-2.5 text-[11px] font-bold text-white hover:opacity-90 disabled:opacity-50"
-              >
-                Delete
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(false)}
-                className="inline-flex h-7 items-center rounded-full border border-border bg-surface px-2 text-[11px] font-semibold text-muted hover:text-foreground"
-              >
-                No
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              aria-label={`Delete ${item.name}`}
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-danger/35 hover:text-danger disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-          )}
+          <button
+            type="button"
+            aria-label={`Delete ${item.name}`}
+            disabled={busy}
+            onClick={() => onDelete(item)}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border bg-surface text-muted transition-colors hover:border-danger/35 hover:text-danger disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
     </div>
