@@ -26,6 +26,7 @@ import {
   VALID_PLAN_CODES,
   type ValidPlanCode,
 } from "@/modules/features/constants";
+import type { OrgSubscriptionLifecycle } from "@/modules/subscriptions/lifecycle";
 
 export interface AdminOrgRow {
   id: string;
@@ -44,6 +45,14 @@ export interface AdminOrgRow {
   city?: string | null;
   sampleMenuPath?: string | null;
   qrDataUrl?: string | null;
+  lifecycle?: OrgSubscriptionLifecycle;
+}
+
+function getLifecyclePillClass(tone: OrgSubscriptionLifecycle["tone"]): string {
+  if (tone === "success") return "bg-success/10 text-success border-success/25";
+  if (tone === "warning") return "bg-amber-50 text-amber-800 border-amber-200";
+  if (tone === "danger") return "bg-danger/10 text-danger border-danger/25";
+  return "bg-primary-soft text-primary border-primary/25";
 }
 
 const STATUS_TABS = ["all", "active", "onboarding", "suspended"] as const;
@@ -151,7 +160,7 @@ export function OrganizationsTable({
   const handleExport = () => {
     downloadCsv(
       "snaptech-organizations.csv",
-      ["Name", "Slug", "Type", "City", "Status", "Plan", "Online Pay", "Dishes", "QRs", "Orders", "Created"],
+      ["Name", "Slug", "Type", "City", "Status", "Plan", "Validity", "Valid Till", "Online Pay", "Dishes", "QRs", "Orders", "Created"],
       filtered.map((o) => [
         o.name,
         o.slug,
@@ -159,6 +168,8 @@ export function OrganizationsTable({
         o.city ?? "",
         o.status,
         o.planCode,
+        o.lifecycle?.badgeLabel ?? "",
+        o.lifecycle?.formattedEndDate ?? "",
         o.onlinePaymentsEnabled ? "ON" : "OFF",
         o.menuCount ?? 0,
         o.qrCount ?? 0,
@@ -412,6 +423,23 @@ export function OrganizationsTable({
                       <p className="text-[10px] font-medium text-muted">Orders</p>
                     </div>
                   </div>
+
+                  {/* Per-business Trial / Paid Countdown Pill */}
+                  {org.lifecycle && (
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 font-bold ${getLifecyclePillClass(org.lifecycle.tone)}`}
+                      >
+                        {org.lifecycle.badgeLabel}
+                      </span>
+                      <span className="text-muted">
+                        {org.lifecycle.state === "expired" ? "Ended" : "Till"}{" "}
+                        <strong className="font-semibold text-foreground">
+                          {org.lifecycle.formattedEndDate}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
 
                   {/* Plan & Online Payments controls */}
                   {controlsReady && (

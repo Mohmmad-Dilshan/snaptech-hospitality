@@ -7,6 +7,7 @@ import {
   type OrgDetailData,
 } from "@/components/admin/organization-detail-view";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
+import { computeOrgSubscriptionLifecycle } from "@/modules/subscriptions/lifecycle";
 
 type RawOrg = {
   id: string;
@@ -49,6 +50,7 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
     feedbackRes,
     serviceRes,
     gatewayRes,
+    subRes,
   ] = await Promise.all([
     admin
       .from("organizations")
@@ -110,6 +112,13 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
       .select("is_configured")
       .eq("organization_id", orgId)
       .maybeSingle(),
+    admin
+      .from("subscriptions")
+      .select("status, trial_ends_at, current_period_end, updated_at")
+      .eq("organization_id", orgId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
 
   let rawOrg = orgRes.data as RawOrg | null;
@@ -124,6 +133,18 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
   }
 
   if (!rawOrg) return null;
+
+  const subRow = subRes.error ? null : subRes.data;
+  const lifecycle = computeOrgSubscriptionLifecycle(
+    rawOrg.created_at,
+    subRow
+      ? {
+          status: subRow.status,
+          trialEndsAt: subRow.trial_ends_at,
+          currentPeriodEnd: subRow.current_period_end,
+        }
+      : null,
+  );
 
   const rawMenus = (menuRes.data ?? []) as RawMenuRow[];
   const rawQrs = qrRes.data ?? [];
@@ -150,6 +171,7 @@ async function fetchOrganizationDetail(orgId: string): Promise<OrgDetailData | n
     createdAt: rawOrg.created_at,
     controlsReady,
     gatewayConnected: Boolean(!gatewayRes.error && gatewayRes.data?.is_configured),
+    lifecycle,
     branding: {
       bannerUrl: brandingRes.data?.banner_url ?? null,
       logoUrl: brandingRes.data?.logo_url ?? null,
