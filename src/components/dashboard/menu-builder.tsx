@@ -361,15 +361,15 @@ export function MenuBuilder({
       )}
 
       {/* Pro Catalog Toolbar + Grid */}
-      <div className="surface-panel rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <div className="surface-panel rounded-2xl p-4 sm:p-6 space-y-3.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
             {STATUS_TABS.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => setStatusFilter(tab.key)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   statusFilter === tab.key
                     ? "bg-primary text-white"
                     : "bg-background text-muted hover:text-foreground"
@@ -380,70 +380,72 @@ export function MenuBuilder({
             ))}
           </div>
 
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <div className="relative flex-1 sm:w-52 sm:flex-none">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-56">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search dish, category, badge..."
-                className="input-field !py-1.5 !pl-8 !text-xs"
+                className="input-field !h-9 w-full !py-1.5 !pl-8 !text-xs"
               />
             </div>
 
-            <select
-              value={sortBy}
-              aria-label="Sort menu items"
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <select
+                value={sortBy}
+                aria-label="Sort menu items"
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                className="h-9 min-w-0 flex-1 rounded-xl border border-border bg-surface px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary sm:flex-none"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-            <button
-              type="button"
-              onClick={() => setGroupByCategory((prev) => !prev)}
-              aria-pressed={groupByCategory}
-              title="Toggle category-grouped view vs flat grid"
-              className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                groupByCategory
-                  ? "border-primary bg-primary-soft text-primary"
-                  : "border-border bg-surface text-muted hover:text-foreground"
-              }`}
-            >
-              {groupByCategory ? (
-                <Layers className="h-3.5 w-3.5" />
-              ) : (
-                <LayoutGrid className="h-3.5 w-3.5" />
-              )}
-              <span>{groupByCategory ? "Grouped" : "Flat"}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setGroupByCategory((prev) => !prev)}
+                aria-pressed={groupByCategory}
+                title="Toggle category-grouped view vs flat grid"
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                  groupByCategory
+                    ? "border-primary bg-primary-soft text-primary"
+                    : "border-border bg-surface text-muted hover:text-foreground"
+                }`}
+              >
+                {groupByCategory ? (
+                  <Layers className="h-3.5 w-3.5" />
+                ) : (
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                )}
+                <span>{groupByCategory ? "Grouped" : "Flat"}</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={filtered.length === 0}
-              onClick={handleExportCsv}
-              className="btn-secondary !h-8 !px-3 !text-xs disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>CSV</span>
-            </button>
+              <button
+                type="button"
+                disabled={filtered.length === 0}
+                onClick={handleExportCsv}
+                className="btn-secondary !h-9 shrink-0 !px-3 !text-xs disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>CSV</span>
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Dietary filter + bulk actions row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col gap-2.5 border-t border-border/70 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
             {DIETARY_TABS.map((dt) => (
               <button
                 key={dt.key}
                 type="button"
                 onClick={() => setDietaryFilter(dt.key)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   dietaryFilter === dt.key
                     ? "border-primary bg-primary-soft text-primary"
                     : "border-border bg-surface text-muted hover:text-foreground"
