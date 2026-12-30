@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ImagePlus, Layers, Pencil, Sparkles, UtensilsCrossed } from "lucide-react";
+import { ImagePlus, Layers, PackagePlus, Pencil, Sparkles, UtensilsCrossed } from "lucide-react";
 import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
 import {
   MenuBannerSettings,
@@ -12,7 +12,9 @@ import {
   type LiveMenuItemRow,
 } from "@/components/dashboard/menu-builder";
 import { MenuCategoryManager } from "@/components/dashboard/menu-category-manager";
+import { MenuComboManager } from "@/components/dashboard/menu-combo-manager";
 import type { MenuCategorySummary } from "@/modules/menu/categories";
+import { isComboMenuItem } from "@/modules/menu/combos";
 
 interface MenuWorkspaceProps {
   readonly businessName: string;
@@ -29,9 +31,10 @@ export function MenuWorkspace({
   items,
   categories,
 }: MenuWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<"items" | "categories" | "banner">("items");
+  const [activeTab, setActiveTab] = useState<"items" | "combos" | "categories" | "banner">("items");
   const [branding, setBranding] = useState<MenuBrandingValues>(initialBranding);
   const [toast, setToast] = useState<string | null>(null);
+  const comboCount = items.filter(isComboMenuItem).length;
 
   const handleBannerSaved = (next: MenuBrandingValues, message: string) => {
     setBranding(next);
@@ -73,6 +76,31 @@ export function MenuWorkspace({
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === "combos"}
+            onClick={() => {
+              setToast(null);
+              setActiveTab("combos");
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+              activeTab === "combos"
+                ? "bg-primary text-white shadow-xs"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            <PackagePlus className="h-3.5 w-3.5" />
+            <span>Combos</span>
+            <span
+              className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                activeTab === "combos" ? "bg-white/20 text-white" : "bg-surface-subtle text-muted"
+              }`}
+            >
+              {comboCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === "categories"}
             onClick={() => {
               setToast(null);
@@ -88,9 +116,7 @@ export function MenuWorkspace({
             <span>Categories</span>
             <span
               className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                activeTab === "categories"
-                  ? "bg-white/20 text-white"
-                  : "bg-surface-subtle text-muted"
+                activeTab === "categories" ? "bg-white/20 text-white" : "bg-surface-subtle text-muted"
               }`}
             >
               {categories.length}
@@ -193,6 +219,8 @@ export function MenuWorkspace({
           />
         </div>
       )}
+
+      {activeTab === "combos" && <MenuComboManager items={items} />}
 
       {activeTab === "categories" && (
         <MenuCategoryManager categories={categories} />

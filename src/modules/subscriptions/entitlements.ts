@@ -1,14 +1,18 @@
 /**
- * Server-side subscription entitlement checks.
- * PRD Rule: Never rely only on frontend hiding. All limits must be enforced server-side.
- *
- * Pricing figures are unvalidated PRD hypotheses stored in paise (minor units).
+ * Server-side subscription entitlement checks & default plan pricing.
+ * Stored in integer paise (minor units) to avoid floating-point errors.
  */
+
+export type BillingCycle = "1m" | "3m" | "6m" | "12m";
 
 export interface PlanEntitlements {
   code: string;
   name: string;
+  trialDays: number;
   monthlyPriceMinorUnits: number;
+  price3mMinorUnits: number;
+  price6mMinorUnits: number;
+  price12mMinorUnits: number;
   maxOutlets: number;
   maxStaff: number;
   maxQrCodes: number;
@@ -18,8 +22,12 @@ export interface PlanEntitlements {
 export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
   {
     code: "free",
-    name: "Free",
+    name: "Free Trial",
+    trialDays: 30,
     monthlyPriceMinorUnits: 0,
+    price3mMinorUnits: 0,
+    price6mMinorUnits: 0,
+    price12mMinorUnits: 0,
     maxOutlets: 1,
     maxStaff: 3,
     maxQrCodes: 10,
@@ -28,7 +36,11 @@ export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
   {
     code: "starter",
     name: "Starter",
-    monthlyPriceMinorUnits: 49900,
+    trialDays: 30,
+    monthlyPriceMinorUnits: 69900,
+    price3mMinorUnits: 150000,
+    price6mMinorUnits: 279900,
+    price12mMinorUnits: 499900,
     maxOutlets: 1,
     maxStaff: 8,
     maxQrCodes: 30,
@@ -37,7 +49,11 @@ export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
   {
     code: "professional",
     name: "Professional",
+    trialDays: 30,
     monthlyPriceMinorUnits: 99900,
+    price3mMinorUnits: 249900,
+    price6mMinorUnits: 449900,
+    price12mMinorUnits: 799900,
     maxOutlets: 3,
     maxStaff: 25,
     maxQrCodes: 150,
@@ -46,7 +62,11 @@ export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
   {
     code: "business_hotel",
     name: "Business / Hotel",
+    trialDays: 30,
     monthlyPriceMinorUnits: 199900,
+    price3mMinorUnits: 499900,
+    price6mMinorUnits: 899900,
+    price12mMinorUnits: 1599900,
     maxOutlets: 10,
     maxStaff: 100,
     maxQrCodes: 500,

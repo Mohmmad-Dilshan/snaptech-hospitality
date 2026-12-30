@@ -9,13 +9,19 @@ import {
 } from "@/modules/admin/plan-actions";
 import {
   ALL_PLAN_MODULES,
+  computeCyclePricing,
   type ManagedPlanDefinition,
 } from "@/modules/subscriptions/plan-utils";
+import { formatINR } from "@/lib/money";
 
 interface PlanDraft {
   code: string;
   name: string;
+  trialDays: string;
   monthlyPriceRupees: string;
+  price3mRupees: string;
+  price6mRupees: string;
+  price12mRupees: string;
   maxOutlets: string;
   maxStaff: string;
   maxQrCodes: string;
@@ -27,7 +33,11 @@ function toDraft(plan: ManagedPlanDefinition): PlanDraft {
   return {
     code: plan.code,
     name: plan.name,
+    trialDays: String(plan.trialDays),
     monthlyPriceRupees: String(plan.monthlyPriceMinorUnits / 100),
+    price3mRupees: String(plan.price3mMinorUnits / 100),
+    price6mRupees: String(plan.price6mMinorUnits / 100),
+    price12mRupees: String(plan.price12mMinorUnits / 100),
     maxOutlets: String(plan.maxOutlets),
     maxStaff: String(plan.maxStaff),
     maxQrCodes: String(plan.maxQrCodes),
@@ -40,6 +50,29 @@ function noticeTone(ok: boolean): string {
   return ok
     ? "border-success/25 bg-success/10 text-success"
     : "border-danger/25 bg-danger/10 text-danger";
+}
+
+function formatSavingsHint(
+  draft: PlanDraft,
+  cycle: "3m" | "6m" | "12m",
+): string | null {
+  const monthly = Number(draft.monthlyPriceRupees) || 0;
+  if (monthly <= 0) return "Free plan";
+  const summary = computeCyclePricing(
+    {
+      monthlyPriceMinorUnits: Math.round(monthly * 100),
+      price3mMinorUnits: Math.round((Number(draft.price3mRupees) || 0) * 100),
+      price6mMinorUnits: Math.round((Number(draft.price6mRupees) || 0) * 100),
+      price12mMinorUnits: Math.round((Number(draft.price12mRupees) || 0) * 100),
+    },
+    cycle,
+  );
+  const perMo = formatINR(summary.effectiveMonthlyMinorUnits).replace(".00", "");
+  if (summary.hasDiscount) {
+    const saved = formatINR(summary.savingsMinorUnits).replace(".00", "");
+    return `Save ${saved} (${summary.discountPercent}% OFF) · ${perMo}/mo`;
+  }
+  return `No discount · ${perMo}/mo`;
 }
 
 function PlanEditorCard({
@@ -66,6 +99,10 @@ function PlanEditorCard({
       return { ...prev, modules: nextModules };
     });
   };
+
+  const hint3m = formatSavingsHint(draft, "3m");
+  const hint6m = formatSavingsHint(draft, "6m");
+  const hint12m = formatSavingsHint(draft, "12m");
 
   return (
     <section className="surface-panel rounded-2xl p-5 space-y-4">
@@ -108,17 +145,87 @@ function PlanEditorCard({
           />
         </label>
         <label className="block space-y-1 text-[11px] font-semibold text-muted">
-          <span>Monthly Price (₹ INR)</span>
+          <span>Free Trial (Days)</span>
           <input
             type="number"
             min="0"
-            max="500000"
+            max="365"
             step="1"
-            value={draft.monthlyPriceRupees}
-            onChange={(e) => setDraft((p) => ({ ...p, monthlyPriceRupees: e.target.value }))}
+            value={draft.trialDays}
+            onChange={(e) => setDraft((p) => ({ ...p, trialDays: e.target.value }))}
             className="input-field !py-2 !text-xs font-bold tabular-nums text-foreground"
           />
         </label>
+      </div>
+
+      {/* Multi-cycle bundle pricing editor */}
+      <div className="rounded-xl border border-border bg-background/60 p-3 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-foreground">
+            Multi-Month Bundle Pricing (₹ INR)
+          </p>
+          <span className="text-[10px] font-medium text-muted">
+            Discount % auto-calculates live
+          </span>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>1 Month Price (₹)</span>
+            <input
+              type="number"
+              min="0"
+              max="500000"
+              step="1"
+              value={draft.monthlyPriceRupees}
+              onChange={(e) => setDraft((p) => ({ ...p, monthlyPriceRupees: e.target.value }))}
+              className="input-field !py-2 !text-xs font-bold tabular-nums text-foreground"
+            />
+            <span className="block text-[10px] font-medium text-muted">Base monthly rate</span>
+          </label>
+
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>3 Months Bundle (₹)</span>
+            <input
+              type="number"
+              min="0"
+              max="2000000"
+              step="1"
+              value={draft.price3mRupees}
+              onChange={(e) => setDraft((p) => ({ ...p, price3mRupees: e.target.value }))}
+              className="input-field !py-2 !text-xs font-bold tabular-nums text-foreground"
+            />
+            <span className="block text-[10px] font-semibold text-success">{hint3m}</span>
+          </label>
+
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>6 Months Bundle (₹)</span>
+            <input
+              type="number"
+              min="0"
+              max="4000000"
+              step="1"
+              value={draft.price6mRupees}
+              onChange={(e) => setDraft((p) => ({ ...p, price6mRupees: e.target.value }))}
+              className="input-field !py-2 !text-xs font-bold tabular-nums text-foreground"
+            />
+            <span className="block text-[10px] font-semibold text-success">{hint6m}</span>
+          </label>
+
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>1 Year / 12 Months (₹)</span>
+            <input
+              type="number"
+              min="0"
+              max="8000000"
+              step="1"
+              value={draft.price12mRupees}
+              onChange={(e) => setDraft((p) => ({ ...p, price12mRupees: e.target.value }))}
+              className="input-field !py-2 !text-xs font-bold tabular-nums text-foreground"
+            />
+            <span className="block text-[10px] font-semibold text-success">{hint12m}</span>
+          </label>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2.5">
@@ -212,10 +319,12 @@ function PlanEditorCard({
 export function PlansManagerView({
   initialPlans,
   migrationReady,
+  cyclesReady = true,
   initialEnforceLimits,
 }: Readonly<{
   initialPlans: readonly ManagedPlanDefinition[];
   migrationReady: boolean;
+  cyclesReady?: boolean;
   initialEnforceLimits: boolean;
 }>) {
   const [plans, setPlans] = useState<ManagedPlanDefinition[]>([...initialPlans]);
@@ -243,7 +352,11 @@ export function PlansManagerView({
       const res = await updateSubscriptionPlanAction({
         code: draft.code,
         name: draft.name,
+        trialDays: Number(draft.trialDays),
         monthlyPriceRupees: Number(draft.monthlyPriceRupees),
+        price3mRupees: Number(draft.price3mRupees),
+        price6mRupees: Number(draft.price6mRupees),
+        price12mRupees: Number(draft.price12mRupees),
         maxOutlets: Number(draft.maxOutlets),
         maxStaff: Number(draft.maxStaff),
         maxQrCodes: Number(draft.maxQrCodes),
@@ -259,7 +372,11 @@ export function PlansManagerView({
               ? {
                   ...p,
                   name: draft.name,
+                  trialDays: Number(draft.trialDays),
                   monthlyPriceMinorUnits: Math.round(Number(draft.monthlyPriceRupees) * 100),
+                  price3mMinorUnits: Math.round(Number(draft.price3mRupees) * 100),
+                  price6mMinorUnits: Math.round(Number(draft.price6mRupees) * 100),
+                  price12mMinorUnits: Math.round(Number(draft.price12mRupees) * 100),
                   maxOutlets: Number(draft.maxOutlets),
                   maxStaff: Number(draft.maxStaff),
                   maxQrCodes: Number(draft.maxQrCodes),
@@ -285,14 +402,17 @@ export function PlansManagerView({
 
   return (
     <div className="space-y-5">
-      {!migrationReady && (
+      {(!migrationReady || !cyclesReady) && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <div className="space-y-1">
-            <p className="font-bold">Run Migration 0014 to Save Changes</p>
+            <p className="font-bold">Run SQL Migrations to Save Changes</p>
             <p>
-              Execute <code className="font-mono font-semibold">supabase/migrations/0014_dynamic_plans_and_enforcement.sql</code>{" "}
-              in your Supabase SQL Editor once. Until then, default plans are shown safely.
+              Execute{" "}
+              <code className="font-mono font-semibold">0014_dynamic_plans_and_enforcement.sql</code>{" "}
+              and{" "}
+              <code className="font-mono font-semibold">0015_billing_cycles_and_combos.sql</code>{" "}
+              in Supabase SQL Editor once to save custom 1M / 3M / 6M / 1Y bundle prices &amp; trial days.
             </p>
           </div>
         </div>
@@ -353,7 +473,7 @@ export function PlansManagerView({
       <div className="grid gap-4 lg:grid-cols-2">
         {plans.map((plan) => (
           <PlanEditorCard
-            key={`${plan.code}-${plan.monthlyPriceMinorUnits}-${plan.maxQrCodes}-${plan.isActive}`}
+            key={`${plan.code}-${plan.monthlyPriceMinorUnits}-${plan.price3mMinorUnits}-${plan.trialDays}-${plan.isActive}`}
             initialPlan={plan}
             busy={pending && pendingKey === plan.code}
             migrationReady={migrationReady}

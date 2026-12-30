@@ -16,7 +16,11 @@ const ALLOWED_MODULE_SET = new Set(ALL_PLAN_MODULES.map((m) => m.key));
 const updatePlanSchema = z.object({
   code: z.string().trim(),
   name: z.string().trim().min(2, "Plan name must be at least 2 characters.").max(50),
+  trialDays: z.coerce.number().int().min(0).max(365).default(30),
   monthlyPriceRupees: z.coerce.number().min(0, "Price must be 0 or higher.").max(500000),
+  price3mRupees: z.coerce.number().min(0).max(2000000).default(0),
+  price6mRupees: z.coerce.number().min(0).max(4000000).default(0),
+  price12mRupees: z.coerce.number().min(0).max(8000000).default(0),
   maxOutlets: z.coerce.number().int().min(1).max(1000),
   maxStaff: z.coerce.number().int().min(1).max(5000),
   maxQrCodes: z.coerce.number().int().min(1).max(50000),
@@ -44,7 +48,11 @@ function revalidatePlanPaths(): void {
 export async function updateSubscriptionPlanAction(input: {
   code: string;
   name: string;
+  trialDays?: number;
   monthlyPriceRupees: number;
+  price3mRupees?: number;
+  price6mRupees?: number;
+  price12mRupees?: number;
   maxOutlets: number;
   maxStaff: number;
   maxQrCodes: number;
@@ -70,29 +78,46 @@ export async function updateSubscriptionPlanAction(input: {
     return { ok: false, message: "Enable at least one module for this plan." };
   }
 
-  const priceMinor = Math.round(parsed.data.monthlyPriceRupees * 100);
+  const basePayload = {
+    code: parsed.data.code,
+    name: parsed.data.name,
+    billing_interval: "monthly",
+    price_minor_units: Math.round(parsed.data.monthlyPriceRupees * 100),
+    currency: "INR",
+    max_outlets: parsed.data.maxOutlets,
+    max_staff: parsed.data.maxStaff,
+    max_qr_codes: parsed.data.maxQrCodes,
+    is_active: parsed.data.isActive,
+    modules: cleanModules,
+    updated_at: new Date().toISOString(),
+  };
+
+  const extendedPayload = {
+    ...basePayload,
+    trial_days: parsed.data.trialDays,
+    price_3m_minor_units: Math.round(parsed.data.price3mRupees * 100),
+    price_6m_minor_units: Math.round(parsed.data.price6mRupees * 100),
+    price_12m_minor_units: Math.round(parsed.data.price12mRupees * 100),
+  };
+
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("subscription_plans").upsert(
-    {
-      code: parsed.data.code,
-      name: parsed.data.name,
-      billing_interval: "monthly",
-      price_minor_units: priceMinor,
-      currency: "INR",
-      max_outlets: parsed.data.maxOutlets,
-      max_staff: parsed.data.maxStaff,
-      max_qr_codes: parsed.data.maxQrCodes,
-      is_active: parsed.data.isActive,
-      modules: cleanModules,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "code" },
-  );
+  let { error } = await admin
+    .from("subscription_plans")
+    .upsert(extendedPayload, { onConflict: "code" });
+
+  let savedCycles = !error;
+  if (error?.message?.toLowerCase().includes("price_3m_minor_units") || error?.message?.toLowerCase().includes("trial_days")) {
+    const retry = await admin
+      .from("subscription_plans")
+      .upsert(basePayload, { onConflict: "code" });
+    error = retry.error;
+    savedCycles = false;
+  }
 
   if (error) {
     return {
       ok: false,
-      message: "Run migration 0014 in Supabase SQL Editor first to enable editable plans & modules.",
+      message: "Run migration 0014 & 0015 in Supabase SQL Editor first to enable editable plans & bundle cycles.",
     };
   }
 
@@ -102,7 +127,11 @@ export async function updateSubscriptionPlanAction(input: {
     entity_type: "subscription_plan",
     metadata: {
       code: parsed.data.code,
+      trial_days: parsed.data.trialDays,
       price_inr: parsed.data.monthlyPriceRupees,
+      price_3m_inr: parsed.data.price3mRupees,
+      price_6m_inr: parsed.data.price6mRupees,
+      price_12m_inr: parsed.data.price12mRupees,
       max_outlets: parsed.data.maxOutlets,
       max_staff: parsed.data.maxStaff,
       max_qr_codes: parsed.data.maxQrCodes,
@@ -113,9 +142,12 @@ export async function updateSubscriptionPlanAction(input: {
   });
 
   revalidatePlanPaths();
+  const suffix = savedCycles
+    ? ` (1M ₹${parsed.data.monthlyPriceRupees} · 3M ₹${parsed.data.price3mRupees} · 6M ₹${parsed.data.price6mRupees} · 1Y ₹${parsed.data.price12mRupees})`
+    : " — run migration 0015 to save 3M/6M/1Y bundle prices.";
   return {
     ok: true,
-    message: `Saved ${parsed.data.name} (₹${parsed.data.monthlyPriceRupees}/mo) — live on Landing Page & Subscriptions.`,
+    message: `Saved ${parsed.data.name}${suffix}`,
   };
 }
 
@@ -130,7 +162,11 @@ export async function resetSubscriptionPlanAction(code: string): Promise<AdminAc
   return updateSubscriptionPlanAction({
     code: defaults.code,
     name: defaults.name,
+    trialDays: defaults.trialDays,
     monthlyPriceRupees: defaults.monthlyPriceMinorUnits / 100,
+    price3mRupees: defaults.price3mMinorUnits / 100,
+    price6mRupees: defaults.price6mMinorUnits / 100,
+    price12mRupees: defaults.price12mMinorUnits / 100,
     maxOutlets: defaults.maxOutlets,
     maxStaff: defaults.maxStaff,
     maxQrCodes: defaults.maxQrCodes,

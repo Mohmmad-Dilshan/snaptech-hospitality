@@ -11,6 +11,7 @@ import {
 import { BrandLogo } from "@/components/shared/brand-mark";
 import { NavIcon } from "@/components/shared/nav-icon";
 import type { SidebarNavItem } from "@/components/dashboard/dashboard-shell";
+import { PwaInstallButton } from "@/components/shared/pwa-install-button";
 import { logoutAction } from "@/modules/auth/actions";
 
 interface SidebarContentProps {
@@ -134,7 +135,7 @@ export function SidebarContent({
               <ArrowUpRight className="h-3.5 w-3.5" />
             </div>
             <p className="mt-1 text-[11px] leading-snug text-muted">
-              First month free — all modules unlocked.
+              First month free — save on 3M/6M/1Y plans.
             </p>
           </Link>
         )}
@@ -157,6 +158,8 @@ export function SidebarContent({
             </p>
           </Link>
         )}
+
+        <PwaInstallButton variant={isAdmin ? "admin" : "business"} />
 
         <div className="grid grid-cols-2 gap-2">
           <Link

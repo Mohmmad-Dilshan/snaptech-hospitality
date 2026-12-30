@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
-  Check,
   KeyRound,
   LayoutDashboard,
   Lock,
@@ -13,13 +12,10 @@ import {
 import { APP_CONFIG } from "@/config/app";
 import { BrandLogo } from "@/components/shared/brand-mark";
 import { PortalHeader } from "@/components/shared/portal-header";
+import { PricingCycleCards } from "@/components/shared/pricing-cycle-cards";
 import { InteractiveProductPreview } from "@/components/marketing/interactive-preview";
 import { FaqAccordion, FormatSelector } from "@/components/marketing/faq-accordion";
-import { formatINR } from "@/lib/money";
-import {
-  DEFAULT_PLAN_DEFINITIONS,
-  type PlanEntitlements,
-} from "@/modules/subscriptions/entitlements";
+import { DEFAULT_PLAN_DEFINITIONS } from "@/modules/subscriptions/entitlements";
 import { getEffectivePlans } from "@/modules/subscriptions/plans";
 
 const THREE_PORTALS = [
@@ -219,7 +215,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <Suspense fallback={<PricingCardsGrid plans={DEFAULT_PLAN_DEFINITIONS} />}>
+            <Suspense fallback={<PricingCycleCards plans={DEFAULT_PLAN_DEFINITIONS} mode="marketing" defaultCycle="3m" />}>
               <LivePricingCards />
             </Suspense>
           </div>
@@ -300,86 +296,7 @@ export default function HomePage() {
   );
 }
 
-function PricingCardsGrid({
-  plans,
-}: Readonly<{ plans: readonly PlanEntitlements[] }>) {
-  return (
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-      {plans.map((plan) => {
-        const featured = plan.code === "professional";
-        return (
-          <div
-            key={plan.code}
-            className={`flex flex-col justify-between rounded-2xl p-6 border ${
-              featured
-                ? "border-primary bg-admin-bg text-white shadow-xl"
-                : "border-border bg-background text-foreground"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-bold">{plan.name}</h3>
-                {featured && (
-                  <span className="rounded-full bg-[#0071e3]/25 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-300">
-                    Popular
-                  </span>
-                )}
-              </div>
-              <p className="mt-4 text-3xl font-extrabold tracking-tight tabular-nums">
-                {formatINR(plan.monthlyPriceMinorUnits).replace(".00", "")}
-                <span
-                  className={`ml-1 text-xs font-medium ${
-                    featured ? "text-white/60" : "text-muted"
-                  }`}
-                >
-                  /mo
-                </span>
-              </p>
-              <p
-                className={`mt-1 text-xs font-medium ${
-                  featured ? "text-sky-300" : "text-primary"
-                }`}
-              >
-                First 30 days free
-              </p>
-              <ul
-                className={`mt-6 space-y-2.5 text-xs ${
-                  featured ? "text-white/80" : "text-muted"
-                }`}
-              >
-                <li className="flex items-center gap-2">
-                  <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
-                  Up to {plan.maxOutlets} {plan.maxOutlets === 1 ? "outlet" : "outlets"}
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
-                  Up to {plan.maxStaff} staff accounts
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className={`h-3.5 w-3.5 shrink-0 ${featured ? "text-sky-400" : "text-primary"}`} />
-                  Up to {plan.maxQrCodes} QR codes
-                </li>
-              </ul>
-            </div>
-
-            <Link
-              href="/register"
-              className={`mt-7 block rounded-xl py-2.5 text-center text-xs font-semibold transition-colors ${
-                featured
-                  ? "bg-white text-foreground hover:bg-white/90"
-                  : "bg-primary text-white hover:bg-primary-dark"
-              }`}
-            >
-              Start 30-day trial
-            </Link>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 async function LivePricingCards() {
   const plans = await getEffectivePlans({ onlyActive: true });
-  return <PricingCardsGrid plans={plans} />;
+  return <PricingCycleCards plans={plans} mode="marketing" defaultCycle="3m" />;
 }
