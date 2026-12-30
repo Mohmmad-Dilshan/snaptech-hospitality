@@ -7,24 +7,41 @@ const STATIC_ASSETS = [
   "/icons/admin-512.png",
 ];
 
-self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => undefined),
+async function precacheIcons() {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(STATIC_ASSETS);
+  } catch {
+    // Ignore precache failures; icons still load over network.
+  }
+}
+
+async function cleanupOldCaches() {
+  const keys = await caches.keys();
+  await Promise.all(
+    keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)),
   );
+  await self.clients.claim();
+}
+
+async function cacheFirstStatic(req) {
+  const cached = await caches.match(req);
+  if (cached) return cached;
+  const res = await fetch(req);
+  if (res.ok) {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.put(req, res.clone());
+  }
+  return res;
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(precacheIcons());
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)),
-        ),
-      )
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(cleanupOldCaches());
 });
 
 // Safe fetch strategy: ONLY cache static app icons/logo.
@@ -41,16 +58,5 @@ self.addEventListener("fetch", (event) => {
 
   if (!isStaticIcon) return;
 
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
-        if (res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined);
-        }
-        return res;
-      });
-    }),
-  );
+  event.respondWith(cacheFirstStatic(req));
 });

@@ -95,13 +95,12 @@ export function PwaInstallButton({
       </button>
 
       {showIosModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={label}
-        >
-          <div className="w-full max-w-xs space-y-3 rounded-2xl border border-border bg-surface p-5 text-foreground shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <dialog
+            open
+            aria-label={label}
+            className="static m-0 w-full max-w-xs space-y-3 rounded-2xl border border-border bg-surface p-5 text-foreground shadow-xl"
+          >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold">{label}</h3>
               <button
@@ -127,7 +126,7 @@ export function PwaInstallButton({
             >
               Got it
             </button>
-          </div>
+          </dialog>
         </div>
       )}
     </>

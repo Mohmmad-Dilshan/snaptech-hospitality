@@ -132,9 +132,9 @@ export function PricingCycleCards({
 
                 <div className="mt-4">
                   {isFree ? (
-                    <p className="text-3xl font-extrabold tracking-tight tabular-nums">
-                      ₹0
-                      <span className={`ml-1 text-xs font-medium ${mutedClass}`}>
+                    <p className="flex items-baseline gap-1 text-3xl font-extrabold tracking-tight tabular-nums">
+                      <span>₹0</span>
+                      <span className={`text-xs font-medium ${mutedClass}`}>
                         /{plan.trialDays || 30} days
                       </span>
                     </p>
