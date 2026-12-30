@@ -124,13 +124,21 @@ describe("Wi-Fi QR payloads", async () => {
 });
 
 describe("Subscription entitlements", () => {
-  it("enforces module access and quota limits server-side", () => {
-    const free = DEFAULT_PLAN_DEFINITIONS.find((p) => p.code === "free")!;
-    assert.equal(hasModuleEntitlement(free, "menu"), true);
-    assert.equal(hasModuleEntitlement(free, "hotel"), false);
+  it("unlocks all modules across default plans and enforces custom quotas server-side", () => {
+    for (const plan of DEFAULT_PLAN_DEFINITIONS) {
+      assert.equal(hasModuleEntitlement(plan, "menu"), true);
+      assert.equal(hasModuleEntitlement(plan, "hotel"), true);
+    }
 
-    assert.deepEqual(checkQuota(0, free.maxOutlets), { allowed: true, remaining: 1 });
-    assert.deepEqual(checkQuota(1, free.maxOutlets), { allowed: false, remaining: 0 });
-    assert.throws(() => assertQuota("outlet", 1, free.maxOutlets));
+    const customLimited = {
+      ...DEFAULT_PLAN_DEFINITIONS[0],
+      maxOutlets: 1,
+      modules: ["menu", "qr"],
+    };
+    assert.equal(hasModuleEntitlement(customLimited, "menu"), true);
+    assert.equal(hasModuleEntitlement(customLimited, "hotel"), false);
+    assert.deepEqual(checkQuota(0, customLimited.maxOutlets), { allowed: true, remaining: 1 });
+    assert.deepEqual(checkQuota(1, customLimited.maxOutlets), { allowed: false, remaining: 0 });
+    assert.throws(() => assertQuota("outlet", 1, customLimited.maxOutlets));
   });
 });

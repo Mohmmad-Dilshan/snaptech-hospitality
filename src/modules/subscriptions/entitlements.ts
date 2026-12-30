@@ -19,6 +19,20 @@ export interface PlanEntitlements {
   modules: readonly string[];
 }
 
+export const ALL_MODULES: readonly string[] = [
+  "menu",
+  "qr",
+  "tables",
+  "orders",
+  "kitchen",
+  "billing",
+  "staff",
+  "inventory",
+  "crm",
+  "hotel",
+  "analytics",
+] as const;
+
 export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
   {
     code: "free",
@@ -28,10 +42,10 @@ export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
     price3mMinorUnits: 0,
     price6mMinorUnits: 0,
     price12mMinorUnits: 0,
-    maxOutlets: 1,
-    maxStaff: 3,
-    maxQrCodes: 10,
-    modules: ["menu", "qr"],
+    maxOutlets: 10,
+    maxStaff: 100,
+    maxQrCodes: 500,
+    modules: ALL_MODULES,
   },
   {
     code: "starter",
@@ -41,10 +55,10 @@ export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
     price3mMinorUnits: 150000,
     price6mMinorUnits: 279900,
     price12mMinorUnits: 499900,
-    maxOutlets: 1,
-    maxStaff: 8,
-    maxQrCodes: 30,
-    modules: ["menu", "qr", "tables", "orders"],
+    maxOutlets: 10,
+    maxStaff: 100,
+    maxQrCodes: 500,
+    modules: ALL_MODULES,
   },
   {
     code: "professional",
@@ -54,10 +68,10 @@ export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
     price3mMinorUnits: 249900,
     price6mMinorUnits: 449900,
     price12mMinorUnits: 799900,
-    maxOutlets: 3,
-    maxStaff: 25,
-    maxQrCodes: 150,
-    modules: ["menu", "qr", "tables", "orders", "kitchen", "billing", "staff", "analytics"],
+    maxOutlets: 25,
+    maxStaff: 250,
+    maxQrCodes: 1000,
+    modules: ALL_MODULES,
   },
   {
     code: "business_hotel",
@@ -67,22 +81,10 @@ export const DEFAULT_PLAN_DEFINITIONS: readonly PlanEntitlements[] = [
     price3mMinorUnits: 499900,
     price6mMinorUnits: 899900,
     price12mMinorUnits: 1599900,
-    maxOutlets: 10,
-    maxStaff: 100,
-    maxQrCodes: 500,
-    modules: [
-      "menu",
-      "qr",
-      "tables",
-      "orders",
-      "kitchen",
-      "billing",
-      "staff",
-      "inventory",
-      "crm",
-      "hotel",
-      "analytics",
-    ],
+    maxOutlets: 100,
+    maxStaff: 500,
+    maxQrCodes: 5000,
+    modules: ALL_MODULES,
   },
 ] as const;
 
