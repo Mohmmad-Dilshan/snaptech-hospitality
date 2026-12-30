@@ -8,6 +8,23 @@ import {
   type LoyaltyProgress,
 } from "@/modules/crm/loyalty";
 
+function getLoyaltySubtitle(
+  config: LoyaltyConfig,
+  progress: LoyaltyProgress | null,
+): string {
+  if (!progress) {
+    return `Complete ${config.targetOrders} orders & get ${config.rewardLabel} free`;
+  }
+  if (progress.unlocked) {
+    return `${progress.availableRewards}× ready to claim! Show this screen at the counter.`;
+  }
+  if (progress.redeemedCount > 0) {
+    const noun = progress.redeemedCount === 1 ? "reward" : "rewards";
+    return `${progress.redeemedCount} ${noun} claimed · ${progress.remainingOrders} more orders for next`;
+  }
+  return `${progress.orderCount} / ${progress.targetOrders} orders done · ${progress.remainingOrders} more to unlock`;
+}
+
 export function LoyaltyProgressCard({
   token,
   config,
@@ -75,12 +92,7 @@ export function LoyaltyProgressCard({
 
   if (!config.enabled) return null;
 
-  let subtitle = `Complete ${config.targetOrders} orders & get ${config.rewardLabel} free`;
-  if (progress) {
-    subtitle = progress.unlocked
-      ? `You have ${progress.orderCount} orders here! Show this screen at the counter to claim.`
-      : `${progress.orderCount} / ${progress.targetOrders} orders done · ${progress.remainingOrders} more to unlock`;
-  }
+  const subtitle = getLoyaltySubtitle(config, progress);
 
   return (
     <section
@@ -122,7 +134,7 @@ export function LoyaltyProgressCard({
                 : "bg-surface text-primary border border-primary/20"
             }`}
           >
-            {progress.orderCount}/{progress.targetOrders}
+            {progress.orderCount}/{(progress.redeemedCount + 1) * progress.targetOrders}
           </span>
         )}
       </div>

@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const [profileRes, ordersRes] = await Promise.all([
+  const [profileRes, ordersRes, redemptionsRes] = await Promise.all([
     admin
       .from("business_profiles")
       .select("loyalty_enabled, loyalty_target_orders, loyalty_reward_label")
@@ -46,8 +46,13 @@ export async function GET(request: Request) {
       .select("status, customer_notes")
       .eq("organization_id", qr.organization_id)
       .neq("status", "cancelled")
-      .ilike("customer_notes", `%${phoneKey.slice(-6)}%`)
-      .limit(1000),
+      .ilike("customer_notes", `%${phoneKey.slice(-4)}%`)
+      .limit(2000),
+    admin
+      .from("loyalty_redemptions")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", qr.organization_id)
+      .eq("phone_key", phoneKey),
   ]);
 
   const enabled = Boolean(!profileRes.error && profileRes.data?.loyalty_enabled);
@@ -70,8 +75,10 @@ export async function GET(request: Request) {
     }
   }
 
+  const redeemedCount = redemptionsRes.error ? 0 : (redemptionsRes.count ?? 0);
+
   return NextResponse.json({
     enabled: true,
-    progress: computeLoyaltyProgress(count, targetOrders, rewardLabel),
+    progress: computeLoyaltyProgress(count, targetOrders, rewardLabel, redeemedCount),
   });
 }

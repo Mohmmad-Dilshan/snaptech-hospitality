@@ -97,7 +97,7 @@ async function OrganizationsBody() {
   const qrSecret = getQrEncryptionSecret();
   const origin = resolveLiveOriginFromHeaders(await headers());
 
-  const [orgsRes, profilesRes, menuRes, qrRes, orderRes, subsRes] = await Promise.all([
+  const [orgsRes, profilesRes, qrRes, subsRes, rpcCountsRes] = await Promise.all([
     admin
       .from("organizations")
       .select("id, name, slug, business_type, status, created_at, plan_code, online_payments_enabled")
@@ -106,17 +106,16 @@ async function OrganizationsBody() {
     admin
       .from("business_profiles")
       .select("organization_id, banner_url, logo_url, city"),
-    admin.from("menu_items").select("organization_id"),
     admin
       .from("qr_codes")
       .select("organization_id, encrypted_token")
       .eq("status", "active")
       .order("created_at", { ascending: true }),
-    admin.from("orders").select("organization_id"),
     admin
       .from("subscriptions")
       .select("organization_id, status, trial_ends_at, current_period_end, updated_at")
       .order("updated_at", { ascending: false }),
+    admin.rpc("get_admin_org_counts"),
   ]);
 
   let rawOrgs: RawAdminOrg[] = (orgsRes.data ?? []) as RawAdminOrg[];
@@ -156,9 +155,40 @@ async function OrganizationsBody() {
   const qrRows = (qrRes.error ? [] : (qrRes.data ?? [])) as RawQr[];
   const qrPreviewMap = await buildOrgQrPreviewMap(qrRows, qrSecret, origin);
 
-  const menuCounts = countByOrg(menuRes.data);
+  const menuCounts = new Map<string, number>();
+  const orderCounts = new Map<string, number>();
   const qrCounts = countByOrg(qrRows);
-  const orderCounts = countByOrg(orderRes.data);
+
+  if (!rpcCountsRes.error && Array.isArray(rpcCountsRes.data)) {
+    for (const row of rpcCountsRes.data as Array<{
+      organization_id: string;
+      menu_count: number | string;
+      order_count: number | string;
+      qr_count: number | string;
+    }>) {
+      menuCounts.set(row.organization_id, Number(row.menu_count ?? 0));
+      orderCounts.set(row.organization_id, Number(row.order_count ?? 0));
+      qrCounts.set(row.organization_id, Number(row.qr_count ?? 0));
+    }
+  } else {
+    // Migration 0017 not applied yet: use exact HEAD counts (no full row downloads)
+    await Promise.all(
+      rawOrgs.map(async (org) => {
+        const [mRes, oRes] = await Promise.all([
+          admin
+            .from("menu_items")
+            .select("id", { count: "exact", head: true })
+            .eq("organization_id", org.id),
+          admin
+            .from("orders")
+            .select("id", { count: "exact", head: true })
+            .eq("organization_id", org.id),
+        ]);
+        menuCounts.set(org.id, mRes.count ?? 0);
+        orderCounts.set(org.id, oRes.count ?? 0);
+      }),
+    );
+  }
   const existingDemoCount = rawOrgs.filter((r) => DEMO_SLUG_SET.has(r.slug)).length;
 
   const rows: AdminOrgRow[] = rawOrgs.map((row) => {

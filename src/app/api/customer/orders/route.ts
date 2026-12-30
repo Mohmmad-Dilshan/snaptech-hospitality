@@ -211,7 +211,14 @@ export async function POST(request: Request) {
   }
 
   const orderNumber = `ORD-${randomBytes(3).toString("hex").toUpperCase()}`;
-  const orderSource = qr.resource_type === "room" ? "room_qr" : "table_qr";
+  let orderSource: "room_qr" | "online" | "table_qr" = "table_qr";
+  if (qr.resource_type === "room") {
+    orderSource = "room_qr";
+  } else if (isMainMenuLink) {
+    orderSource = "online";
+  }
+  const normalizedCustomerPhone =
+    normalizePhoneKey(parsed.data.customerPhone) || parsed.data.customerPhone;
 
   const { data: order, error: orderErr } = await admin
     .from("orders")
@@ -230,7 +237,7 @@ export async function POST(request: Request) {
       customer_notes: formatCustomerOrderNotes({
         qrLabel: effectiveQrLabel,
         customerName: parsed.data.customerName,
-        customerPhone: parsed.data.customerPhone,
+        customerPhone: normalizedCustomerPhone,
         notes: parsed.data.notes,
       }),
     })

@@ -1,10 +1,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Gift, HeartHandshake, Phone, Repeat, Search, Star, UserRound } from "lucide-react";
+import {
+  CheckCircle2,
+  Gift,
+  HeartHandshake,
+  Loader2,
+  Phone,
+  Repeat,
+  Search,
+  Star,
+  UserRound,
+} from "lucide-react";
 import { formatINR } from "@/lib/money";
+import { redeemLoyaltyRewardAction } from "@/modules/crm/actions";
 import {
   computeLoyaltyProgress,
+  normalizePhoneKey,
   type LoyaltyConfig,
 } from "@/modules/crm/loyalty";
 import type { GuestSummary } from "@/modules/crm/parse-guests";
@@ -16,17 +28,131 @@ export interface FeedbackEntryRow {
   createdAt: string;
 }
 
+function GuestLoyaltyBar({
+  guest,
+  loyaltyConfig,
+  redeemedCount,
+  onRedeemed,
+}: Readonly<{
+  guest: GuestSummary;
+  loyaltyConfig: LoyaltyConfig;
+  redeemedCount: number;
+  onRedeemed: (phoneKey: string, message: string) => void;
+}>) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const phoneKey = normalizePhoneKey(guest.phone);
+  const prog = computeLoyaltyProgress(
+    guest.visitCount,
+    loyaltyConfig.targetOrders,
+    loyaltyConfig.rewardLabel,
+    redeemedCount,
+  );
+
+  const handleConfirm = async () => {
+    if (!phoneKey) return;
+    setBusy(true);
+    setErrorMsg(null);
+    const res = await redeemLoyaltyRewardAction({ phone: phoneKey, guestName: guest.name });
+    setBusy(false);
+    setConfirming(false);
+    if (!res.ok) {
+      setErrorMsg(res.message);
+      return;
+    }
+    onRedeemed(phoneKey, res.message);
+  };
+
+  let label = `${prog.orderCount}/${prog.targetOrders} for ${prog.rewardLabel}`;
+  if (prog.unlocked) {
+    label = `${prog.rewardLabel} Unlocked (${prog.availableRewards}×)`;
+  } else if (prog.redeemedCount > 0) {
+    label = `${prog.redeemedCount} redeemed · ${prog.remainingOrders} left`;
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
+        <span
+          className={`inline-flex items-center gap-1 ${
+            prog.unlocked ? "text-success" : "text-primary"
+          }`}
+        >
+          <Gift className="h-3 w-3 shrink-0" />
+          {label}
+        </span>
+        <span className="text-muted tabular-nums">{prog.progressPercent}%</span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+        <div
+          className={`h-full rounded-full ${prog.unlocked ? "bg-success" : "bg-primary"}`}
+          style={{ width: `${prog.progressPercent}%` }}
+        />
+      </div>
+      {prog.unlocked && phoneKey && (
+        <div className="flex items-center justify-end gap-1.5 pt-0.5">
+          {confirming ? (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirming(false)}
+                className="rounded-lg border border-border px-2 py-0.5 text-[10px] font-semibold text-muted hover:text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirm()}
+                className="inline-flex items-center gap-1 rounded-lg bg-success px-2 py-0.5 text-[10px] font-bold text-white disabled:opacity-60"
+              >
+                {busy ? (
+                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-2.5 w-2.5" />
+                )}
+                Confirm Given
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              className="rounded-lg bg-success/10 px-2.5 py-0.5 text-[10px] font-bold text-success hover:bg-success/20"
+            >
+              Mark Redeemed
+            </button>
+          )}
+        </div>
+      )}
+      {errorMsg && <p className="text-[10px] font-semibold text-danger">{errorMsg}</p>}
+    </div>
+  );
+}
+
 export function CrmGuestsView({
   guests,
   feedbackList = [],
   loyaltyConfig,
+  initialRedeemedByPhone = {},
 }: Readonly<{
   guests: GuestSummary[];
   feedbackList?: FeedbackEntryRow[];
   loyaltyConfig?: LoyaltyConfig;
+  initialRedeemedByPhone?: Record<string, number>;
 }>) {
   const [query, setQuery] = useState("");
   const [repeatOnly, setRepeatOnly] = useState(false);
+  const [redeemedMap, setRedeemedMap] = useState<Record<string, number>>(initialRedeemedByPhone);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const handleRedeemed = (phoneKey: string, message: string) => {
+    setRedeemedMap((prev) => ({ ...prev, [phoneKey]: (prev[phoneKey] ?? 0) + 1 }));
+    setToast(message);
+  };
 
   const stats = useMemo(() => {
     const repeat = guests.filter((g) => g.visitCount > 1).length;
@@ -57,6 +183,22 @@ export function CrmGuestsView({
 
   return (
     <div className="space-y-5">
+      {toast && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-success/30 bg-success/10 px-4 py-2.5 text-xs font-semibold text-success">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            {toast}
+          </span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-[11px] font-bold underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <div className="surface-card rounded-2xl p-3.5 sm:p-4">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-muted sm:text-[11px]">
@@ -184,77 +326,59 @@ export function CrmGuestsView({
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((guest) => (
-              <div
-                key={guest.key}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-background/50 p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-                      <UserRound className="h-4 w-4" />
+            {filtered.map((guest) => {
+              const phoneKey = normalizePhoneKey(guest.phone);
+              const redeemedCount = phoneKey ? (redeemedMap[phoneKey] ?? 0) : 0;
+              return (
+                <div
+                  key={guest.key}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-border bg-background/50 p-4"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                        <UserRound className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-bold text-foreground">{guest.name}</h3>
+                        {guest.phone ? (
+                          <a
+                            href={`tel:${guest.phone}`}
+                            className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-primary"
+                          >
+                            <Phone className="h-3 w-3" />
+                            {guest.phone}
+                          </a>
+                        ) : (
+                          <p className="mt-0.5 text-[11px] text-muted">
+                            {guest.lastSource ?? "QR Guest"}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-bold text-foreground tabular-nums">
+                      {guest.visitCount} {guest.visitCount === 1 ? "order" : "orders"}
                     </span>
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-bold text-foreground">{guest.name}</h3>
-                      {guest.phone ? (
-                        <a
-                          href={`tel:${guest.phone}`}
-                          className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-muted hover:text-primary"
-                        >
-                          <Phone className="h-3 w-3" />
-                          {guest.phone}
-                        </a>
-                      ) : (
-                        <p className="mt-0.5 text-[11px] text-muted">
-                          {guest.lastSource ?? "QR Guest"}
-                        </p>
-                      )}
-                    </div>
                   </div>
-                  <span className="shrink-0 rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-bold text-foreground tabular-nums">
-                    {guest.visitCount} {guest.visitCount === 1 ? "order" : "orders"}
-                  </span>
-                </div>
 
-                {loyaltyConfig?.enabled && (() => {
-                  const prog = computeLoyaltyProgress(
-                    guest.visitCount,
-                    loyaltyConfig.targetOrders,
-                    loyaltyConfig.rewardLabel,
-                  );
-                  return (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-[10px] font-bold">
-                        <span
-                          className={`inline-flex items-center gap-1 ${
-                            prog.unlocked ? "text-success" : "text-primary"
-                          }`}
-                        >
-                          <Gift className="h-3 w-3 shrink-0" />
-                          {prog.unlocked
-                            ? `${prog.rewardLabel} Unlocked (${prog.rewardsEarned}×)`
-                            : `${prog.orderCount}/${prog.targetOrders} for ${prog.rewardLabel}`}
-                        </span>
-                        <span className="text-muted tabular-nums">{prog.progressPercent}%</span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
-                        <div
-                          className={`h-full rounded-full ${prog.unlocked ? "bg-success" : "bg-primary"}`}
-                          style={{ width: `${prog.progressPercent}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })()}
+                  {loyaltyConfig?.enabled && (
+                    <GuestLoyaltyBar
+                      guest={guest}
+                      loyaltyConfig={loyaltyConfig}
+                      redeemedCount={redeemedCount}
+                      onRedeemed={handleRedeemed}
+                    />
+                  )}
 
-                <div className="flex items-center justify-between border-t border-border/70 pt-2.5 text-xs">
-                  <span className="text-muted">Last: {guest.lastVisitAt.slice(0, 10)}</span>
-                  <span className="font-extrabold text-foreground tabular-nums">
-                    {formatINR(guest.totalSpendMinorUnits)}
-                  </span>
+                  <div className="flex items-center justify-between border-t border-border/70 pt-2.5 text-xs">
+                    <span className="text-muted">Last: {guest.lastVisitAt.slice(0, 10)}</span>
+                    <span className="font-extrabold text-foreground tabular-nums">
+                      {formatINR(guest.totalSpendMinorUnits)}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -33,13 +33,13 @@ async function CrmLiveContent() {
   }
 
   const supabase = await createSupabaseServerClient();
-  const [ordersRes, feedbackRes, settingsRes] = await Promise.all([
+  const [ordersRes, feedbackRes, settingsRes, redemptionsRes] = await Promise.all([
     supabase
       .from("orders")
       .select("total_minor_units, status, customer_notes, created_at")
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: false })
-      .limit(1000),
+      .limit(2000),
     supabase
       .from("feedback")
       .select("id, rating, comment, created_at")
@@ -53,7 +53,21 @@ async function CrmLiveContent() {
       )
       .eq("organization_id", ctx.organizationId)
       .maybeSingle(),
+    supabase
+      .from("loyalty_redemptions")
+      .select("phone_key")
+      .eq("organization_id", ctx.organizationId)
+      .limit(5000),
   ]);
+
+  const redeemedByPhone: Record<string, number> = {};
+  if (!redemptionsRes.error) {
+    for (const row of redemptionsRes.data ?? []) {
+      if (row.phone_key) {
+        redeemedByPhone[row.phone_key] = (redeemedByPhone[row.phone_key] ?? 0) + 1;
+      }
+    }
+  }
 
   const migrationReady = !settingsRes.error;
   const s = settingsRes.error ? null : settingsRes.data;
@@ -91,6 +105,7 @@ async function CrmLiveContent() {
         guests={guests}
         feedbackList={feedbackList}
         loyaltyConfig={loyaltyConfig}
+        initialRedeemedByPhone={redeemedByPhone}
       />
     </div>
   );
