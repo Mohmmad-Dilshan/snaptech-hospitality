@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Loader2, Printer, Scissors } from "lucide-react";
+import { Check, Download, Loader2, Printer, Scissors } from "lucide-react";
 import { AppModal } from "@/components/shared/app-modal";
 import {
   QrThemePicker,
@@ -13,9 +13,11 @@ import {
   DEFAULT_QR_PER_PAGE,
   QR_PRINT_LAYOUTS,
   countA4Pages,
+  getFillPageCopies,
   getQrPrintLayout,
   type QrPerPage,
 } from "@/lib/qr/print-layouts";
+import { downloadPrintSheetPng } from "@/lib/qr/sheet-png";
 import {
   buildPrintableCard,
   printStandeeCards,
@@ -63,6 +65,40 @@ async function fetchAllChunked(
   return results;
 }
 
+function MiniSheetPreview({
+  cols,
+  rows,
+  filledCount,
+  isPlain,
+}: Readonly<{
+  cols: number;
+  rows: number;
+  filledCount: number;
+  isPlain: boolean;
+}>) {
+  const totalSlots = cols * rows;
+  const slotFillClass = isPlain ? "bg-slate-800/80" : "bg-primary";
+  return (
+    <div
+      aria-hidden="true"
+      className="grid h-16 w-12 shrink-0 gap-0.5 rounded-md border border-border-strong bg-white p-1 shadow-2xs"
+      style={{
+        gridTemplateColumns: `repeat(${cols}, 1fr)`,
+        gridTemplateRows: `repeat(${rows}, 1fr)`,
+      }}
+    >
+      {Array.from({ length: totalSlots }, (_, idx) => (
+        <span
+          key={idx}
+          className={`rounded-[2px] ${
+            idx < filledCount ? slotFillClass : "bg-slate-100"
+          }`}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function QrPrintSheetModal({
   open,
   activeRows,
@@ -84,10 +120,10 @@ export function QrPrintSheetModal({
     activeRows.map((r) => r.id),
   );
   const [perPage, setPerPage] = useState<QrPerPage>(DEFAULT_QR_PER_PAGE);
-  const [copiesPerQr, setCopiesPerQr] = useState<(typeof COPY_OPTIONS)[number]>(1);
+  const [copiesPerQr, setCopiesPerQr] = useState<number>(1);
   const [showCutGuides, setShowCutGuides] = useState(true);
   const [showVenueName, setShowVenueName] = useState(true);
-  const [printing, setPrinting] = useState(false);
+  const [busyMode, setBusyMode] = useState<"print" | "png" | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
@@ -95,9 +131,11 @@ export function QrPrintSheetModal({
     () => activeRows.filter((r) => selectedSet.has(r.id)),
     [activeRows, selectedSet],
   );
+  const fillCopies = getFillPageCopies(selectedRows.length, perPage);
   const totalCards = selectedRows.length * copiesPerQr;
   const totalPages = countA4Pages(totalCards, perPage);
   const layout = getQrPrintLayout(perPage);
+  const busy = busyMode !== null;
 
   const toggleId = (id: string) => {
     setSelectedIds((prev) =>
@@ -105,24 +143,30 @@ export function QrPrintSheetModal({
     );
   };
 
-  const handlePrint = async () => {
+  const loadSelectedPrintable = async () => {
+    const fetched = await fetchAllChunked(selectedRows);
+    const printable: PrintableQrCard[] = [];
+    for (const qr of fetched) {
+      if (!qr) continue;
+      const meta = getQrTypeMeta(qr.resourceType);
+      printable.push(buildPrintableCard(qr, meta.tagline, businessName));
+    }
+    return {
+      printable,
+      skipped: selectedRows.length - printable.length,
+    };
+  };
+
+  const runAction = async (mode: "print" | "png") => {
     if (selectedRows.length === 0) {
-      setLocalError("Select at least 1 QR code to print.");
+      setLocalError("Select at least 1 QR code first.");
       return;
     }
 
-    setPrinting(true);
+    setBusyMode(mode);
     setLocalError(null);
     try {
-      const fetched = await fetchAllChunked(selectedRows);
-      const printable: PrintableQrCard[] = [];
-      for (const qr of fetched) {
-        if (!qr) continue;
-        const meta = getQrTypeMeta(qr.resourceType);
-        printable.push(buildPrintableCard(qr, meta.tagline, businessName));
-      }
-
-      const skipped = selectedRows.length - printable.length;
+      const { printable, skipped } = await loadSelectedPrintable();
       if (printable.length === 0) {
         setLocalError(
           "No saved QR tokens found yet — open a QR card and tap Regenerate once.",
@@ -130,30 +174,38 @@ export function QrPrintSheetModal({
         return;
       }
 
-      const opened = printStandeeCards(printable, initialStyle, {
-        perPage,
-        showCutGuides,
-        showVenueName,
-        copiesPerQr,
-      });
-      if (!opened) {
-        setLocalError(
-          "Pop-up blocked — allow pop-ups in your browser to open the A4 print sheet.",
-        );
+      const opts = { perPage, showCutGuides, showVenueName, copiesPerQr };
+      const styleLabel = initialStyle === "plain" ? "Plain" : "Branded";
+      const totalOut = printable.length * copiesPerQr;
+
+      if (mode === "png") {
+        const pageCount = await downloadPrintSheetPng(printable, initialStyle, opts);
+        const pageWord = pageCount === 1 ? "page" : "pages";
+        onDone({
+          ok: true,
+          text: `Downloaded ${pageCount} ${styleLabel} A4 PNG ${pageWord} (${totalOut} cards, ${layout.label} ${layout.gridLabel}).`,
+        });
+        onClose();
         return;
       }
 
-      const styleLabel = initialStyle === "plain" ? "Plain" : "Branded";
-      const msg =
-        skipped > 0
-          ? `Opened ${styleLabel} A4 sheet (${printable.length * copiesPerQr} cards, ${skipped} older QR skipped).`
-          : `Opened ${styleLabel} A4 sheet with ${printable.length * copiesPerQr} cards (${layout.label} ${layout.gridLabel}).`;
-      onDone({ ok: true, text: msg });
+      const opened = printStandeeCards(printable, initialStyle, opts);
+      if (!opened) {
+        setLocalError(
+          "Could not open print dialog — tap Save A4 PNG instead to print easily.",
+        );
+        return;
+      }
+      const skipNote = skipped > 0 ? ` (${skipped} older QR skipped)` : "";
+      onDone({
+        ok: true,
+        text: `Opened print sheet: ${totalOut} ${styleLabel} cards (${layout.label} ${layout.gridLabel})${skipNote}.`,
+      });
       onClose();
     } catch {
-      setLocalError("Could not prepare print sheet. Try again.");
+      setLocalError("Could not prepare A4 sheet. Try again.");
     } finally {
-      setPrinting(false);
+      setBusyMode(null);
     }
   };
 
@@ -161,12 +213,12 @@ export function QrPrintSheetModal({
     <AppModal
       open={open}
       title="Print A4 QR Sheet"
-      subtitle="Pick plain or themed style, how many fit per page, and which QRs to print."
+      subtitle="Save as crisp A4 PNG (works best on phones & print shops) or print directly."
       onClose={onClose}
       maxWidth="lg"
     >
       <div className="space-y-4">
-        {/* 1. Style (Plain White or 4 Designer Themes) */}
+        {/* 1. Style */}
         <QrThemePicker value={initialStyle} onChange={onStyleChange} />
 
         {/* 2. Size / Cards per A4 Page */}
@@ -201,26 +253,37 @@ export function QrPrintSheetModal({
           </div>
         </div>
 
-        {/* 3. Copies & Simple Options */}
+        {/* 3. Copies (including Fill Page!) & Cut/Name Toggles */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-3.5 py-2.5">
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold text-muted">Copies each:</span>
-            <div className="flex gap-1">
-              {COPY_OPTIONS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCopiesPerQr(c)}
-                  className={`h-7 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
-                    copiesPerQr === c
-                      ? "border-primary bg-primary text-white"
-                      : "border-border bg-surface text-foreground hover:border-primary/40"
-                  }`}
-                >
-                  {c}×
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-muted">Copies:</span>
+            {COPY_OPTIONS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCopiesPerQr(c)}
+                className={`h-7 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+                  copiesPerQr === c
+                    ? "border-primary bg-primary text-white"
+                    : "border-border bg-surface text-foreground hover:border-primary/40"
+                }`}
+              >
+                {c}×
+              </button>
+            ))}
+            {fillCopies > 1 && (
+              <button
+                type="button"
+                onClick={() => setCopiesPerQr(fillCopies)}
+                className={`h-7 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+                  copiesPerQr === fillCopies
+                    ? "border-primary bg-primary text-white"
+                    : "border-primary/30 bg-primary-soft text-primary hover:border-primary"
+                }`}
+              >
+                Fill Page ({fillCopies}×)
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-foreground">
@@ -246,7 +309,7 @@ export function QrPrintSheetModal({
           </div>
         </div>
 
-        {/* 4. Pick which QRs to include */}
+        {/* 4. Select QR Codes */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -271,7 +334,7 @@ export function QrPrintSheetModal({
             </div>
           </div>
 
-          <div className="grid max-h-44 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-border bg-background/50 p-2 sm:grid-cols-3">
+          <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-border bg-background/50 p-2 sm:grid-cols-3">
             {activeRows.map((row) => {
               const checked = selectedSet.has(row.id);
               return (
@@ -310,34 +373,53 @@ export function QrPrintSheetModal({
           </p>
         )}
 
-        {/* Footer summary + action */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3.5">
-          <div className="text-xs text-muted">
-            <strong className="font-bold text-foreground tabular-nums">
-              {totalCards} {totalCards === 1 ? "card" : "cards"}
-            </strong>{" "}
-            · {totalPages} A4 {totalPages === 1 ? "page" : "pages"} ({layout.qrMm}mm QR)
+        {/* Footer: Mini A4 Preview + Dual Clear Actions */}
+        <div className="flex flex-col gap-3 border-t border-border pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <MiniSheetPreview
+              cols={layout.cols}
+              rows={layout.rows}
+              filledCount={Math.min(perPage, totalCards)}
+              isPlain={initialStyle === "plain"}
+            />
+            <div className="text-xs leading-relaxed text-muted">
+              <p className="font-bold text-foreground tabular-nums">
+                {totalCards} {totalCards === 1 ? "card" : "cards"} · {totalPages} A4{" "}
+                {totalPages === 1 ? "page" : "pages"}
+              </p>
+              <p>
+                {layout.label} ({layout.gridLabel}) ·{" "}
+                {initialStyle === "plain" ? "Plain white" : "Themed"}
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
             <button
               type="button"
-              onClick={onClose}
-              className="btn-secondary !h-10 !px-4 !text-xs"
+              disabled={busy || selectedRows.length === 0}
+              onClick={() => void runAction("png")}
+              className="btn-primary !h-10 !px-3.5 !text-xs disabled:opacity-50"
             >
-              Cancel
+              {busyMode === "png" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              <span>{busyMode === "png" ? "Saving..." : "Save A4 PNG"}</span>
             </button>
             <button
               type="button"
-              disabled={printing || selectedRows.length === 0}
-              onClick={() => void handlePrint()}
-              className="btn-primary !h-10 !px-4 !text-xs disabled:opacity-50"
+              disabled={busy || selectedRows.length === 0}
+              onClick={() => void runAction("print")}
+              className="btn-secondary !h-10 !px-3.5 !text-xs disabled:opacity-50"
             >
-              {printing ? (
+              {busyMode === "print" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Printer className="h-3.5 w-3.5" />
               )}
-              <span>{printing ? "Preparing..." : "Print / Save PDF"}</span>
+              <span>{busyMode === "print" ? "Opening..." : "Print / PDF"}</span>
             </button>
           </div>
         </div>
