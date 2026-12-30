@@ -24,15 +24,12 @@ export function normalizeTablePin(raw: string | null | undefined): string {
 }
 
 /**
- * Generates a fresh 4-digit PIN between 1000 and 9999 using Web Crypto when available.
+ * Generates a fresh 4-digit PIN between 1000 and 9999 using cryptographically strong randomness.
  */
 export function generateTablePin(): string {
-  if (typeof globalThis.crypto?.getRandomValues === "function") {
-    const buf = new Uint32Array(1);
-    globalThis.crypto.getRandomValues(buf);
-    return String(1000 + (buf[0]! % 9000));
-  }
-  return String(1000 + Math.floor(Math.random() * 9000));
+  const buf = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(buf);
+  return String(1000 + (buf[0]! % 9000));
 }
 
 export function clampOrderRateLimit(raw: number | null | undefined): number {

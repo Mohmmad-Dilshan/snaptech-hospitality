@@ -37,6 +37,12 @@ export function TableCombinedBills({
     });
   };
 
+  let modalSubtitle: string | undefined;
+  if (selected) {
+    const noun = selected.orderCount === 1 ? "order" : "orders";
+    modalSubtitle = `${selected.orderCount} unpaid ${noun} combined`;
+  }
+
   return (
     <section className="surface-panel rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -112,11 +118,7 @@ export function TableCombinedBills({
       <AppModal
         open={Boolean(selected)}
         title={selected ? `${selected.tableLabel} — Combined Bill` : ""}
-        subtitle={
-          selected
-            ? `${selected.orderCount} unpaid ${selected.orderCount === 1 ? "order" : "orders"} combined`
-            : undefined
-        }
+        subtitle={modalSubtitle}
         onClose={() => setSelected(null)}
         maxWidth="md"
       >
@@ -171,24 +173,25 @@ export function TableCombinedBills({
                 Mark All {selected.orderCount} Orders Paid Via
               </p>
               <div className="grid grid-cols-3 gap-2">
-                {(["cash", "upi", "card"] as const).map((method) => (
-                  <button
-                    key={method}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => settleGroup(selected, method)}
-                    className="btn-primary !h-10 !px-2 !text-xs uppercase disabled:opacity-60"
-                  >
-                    {busy ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : method === "card" ? (
-                      <CreditCard className="h-3.5 w-3.5" />
-                    ) : (
-                      <Wallet className="h-3.5 w-3.5" />
-                    )}
-                    <span>{method}</span>
-                  </button>
-                ))}
+                {(["cash", "upi", "card"] as const).map((method) => {
+                  const Icon = method === "card" ? CreditCard : Wallet;
+                  return (
+                    <button
+                      key={method}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => settleGroup(selected, method)}
+                      className="btn-primary !h-10 !px-2 !text-xs uppercase disabled:opacity-60"
+                    >
+                      {busy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Icon className="h-3.5 w-3.5" />
+                      )}
+                      <span>{method}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

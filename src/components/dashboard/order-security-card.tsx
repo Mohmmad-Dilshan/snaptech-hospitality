@@ -170,20 +170,23 @@ export function OrderSecurityCard({
             </p>
           )}
 
-          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-background/60 p-3">
-            <div>
-              <p className="text-xs font-bold text-foreground">Require 4-Digit Table PIN</p>
-              <p className="text-[11px] text-muted">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/60 p-3">
+            <label htmlFor="toggle-table-pin" className="cursor-pointer">
+              <span className="block text-xs font-bold text-foreground">
+                Require 4-Digit Table PIN
+              </span>
+              <span className="block text-[11px] text-muted">
                 Guests enter today&apos;s PIN once at checkout to block remote fake orders.
-              </p>
-            </div>
+              </span>
+            </label>
             <input
+              id="toggle-table-pin"
               type="checkbox"
               checked={pinEnabled}
               onChange={(e) => setPinEnabled(e.target.checked)}
-              className="h-4 w-4 accent-primary"
+              className="h-4 w-4 shrink-0 accent-primary"
             />
-          </label>
+          </div>
 
           {pinEnabled && (
             <label className="block space-y-1 text-xs font-semibold text-foreground">
