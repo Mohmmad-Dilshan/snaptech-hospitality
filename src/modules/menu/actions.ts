@@ -278,6 +278,7 @@ export async function updateMenuItemAction(
 
   revalidatePath("/dashboard/menu");
   revalidatePath("/dashboard");
+  revalidatePath("/customer");
   return { ok: true, message: `"${data.name}" updated.` };
 }
 
