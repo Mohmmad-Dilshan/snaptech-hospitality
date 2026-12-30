@@ -5,9 +5,15 @@ import {
   CrmGuestsView,
   type FeedbackEntryRow,
 } from "@/components/dashboard/crm-guests-view";
+import { LoyaltyBioSettingsCard } from "@/components/dashboard/loyalty-bio-settings-card";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
+import {
+  DEFAULT_LOYALTY_CONFIG,
+  resolveMainMenuOrderMode,
+  type LoyaltyConfig,
+} from "@/modules/crm/loyalty";
 import { buildGuestDirectory } from "@/modules/crm/parse-guests";
 
 async function CrmLiveContent() {
@@ -17,7 +23,7 @@ async function CrmLiveContent() {
       <div className="surface-panel rounded-2xl p-8 text-center space-y-3">
         <h2 className="text-base font-bold text-foreground">Sign in to view customers</h2>
         <p className="text-sm text-muted">
-          Guest visit history, repeat customers, and star ratings appear here automatically.
+          Guest visit history, repeat customers, loyalty rewards, and star ratings appear here.
         </p>
         <Link href="/login" className="btn-primary !py-2 !text-xs">
           Sign in
@@ -27,20 +33,36 @@ async function CrmLiveContent() {
   }
 
   const supabase = await createSupabaseServerClient();
-  const [ordersRes, feedbackRes] = await Promise.all([
+  const [ordersRes, feedbackRes, settingsRes] = await Promise.all([
     supabase
       .from("orders")
       .select("total_minor_units, status, customer_notes, created_at")
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: false })
-      .limit(500),
+      .limit(1000),
     supabase
       .from("feedback")
       .select("id, rating, comment, created_at")
       .eq("organization_id", ctx.organizationId)
       .order("created_at", { ascending: false })
       .limit(50),
+    supabase
+      .from("business_profiles")
+      .select(
+        "main_menu_order_mode, loyalty_enabled, loyalty_target_orders, loyalty_reward_label",
+      )
+      .eq("organization_id", ctx.organizationId)
+      .maybeSingle(),
   ]);
+
+  const migrationReady = !settingsRes.error;
+  const s = settingsRes.error ? null : settingsRes.data;
+  const mainMenuMode = resolveMainMenuOrderMode(s?.main_menu_order_mode);
+  const loyaltyConfig: LoyaltyConfig = {
+    enabled: Boolean(s?.loyalty_enabled),
+    targetOrders: Number(s?.loyalty_target_orders ?? DEFAULT_LOYALTY_CONFIG.targetOrders),
+    rewardLabel: s?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
+  };
 
   const guests = buildGuestDirectory(
     (ordersRes.data ?? []).map((row) => ({
@@ -58,15 +80,28 @@ async function CrmLiveContent() {
     createdAt: row.created_at,
   }));
 
-  return <CrmGuestsView guests={guests} feedbackList={feedbackList} />;
+  return (
+    <div className="space-y-5">
+      <LoyaltyBioSettingsCard
+        initialMode={mainMenuMode}
+        initialLoyalty={loyaltyConfig}
+        migrationReady={migrationReady}
+      />
+      <CrmGuestsView
+        guests={guests}
+        feedbackList={feedbackList}
+        loyaltyConfig={loyaltyConfig}
+      />
+    </div>
+  );
 }
 
 export default function CrmPage() {
   return (
     <DashboardShell
       sectionLabel="Business"
-      title="Customers & Ratings"
-      subtitle="See repeat guests, phone numbers, total spend, and real QR star ratings."
+      title="Customers, Loyalty & Bio Link"
+      subtitle="Track repeat guests, free reward milestones, ratings, and Instagram bio menu rules."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/crm"
     >

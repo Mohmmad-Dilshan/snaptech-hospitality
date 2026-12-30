@@ -25,11 +25,16 @@ import { DishDetailModal } from "@/components/customer/dish-detail-modal";
 import { QuickServiceBar } from "@/components/customer/quick-service-bar";
 import { type TrackedOrder } from "@/components/customer/order-tracker-card";
 import { MultiOrderTracker } from "@/components/customer/multi-order-tracker";
+import { LoyaltyProgressCard } from "@/components/customer/loyalty-progress-card";
 import {
   buildOrderedCategoryNames,
   groupItemsByCategory,
 } from "@/modules/menu/categories";
 import { computeDiscountInfo } from "@/modules/menu/offers";
+import {
+  normalizePhoneKey,
+  type LoyaltyConfig,
+} from "@/modules/crm/loyalty";
 import {
   addTrackedOrderNumber,
   parseStoredOrderNumbers,
@@ -57,6 +62,44 @@ interface CustomerMenuCartProps {
   readonly tableLabel?: string;
   readonly showQuickService?: boolean;
   readonly onlinePaymentsEnabled?: boolean;
+  readonly orderingMode?: "dine_in" | "takeaway" | "view_only";
+  readonly loyaltyConfig?: LoyaltyConfig;
+}
+
+function getGuestPhoneStorageKey(token: string): string {
+  return `snaptech_guest_phone_${token.slice(0, 16)}`;
+}
+
+function persistGuestPhone(token: string, phone: string): void {
+  const clean = normalizePhoneKey(phone);
+  if (!clean) return;
+  try {
+    globalThis.localStorage.setItem(getGuestPhoneStorageKey(token), clean);
+  } catch {
+    // Ignore storage quota/privacy restrictions.
+  }
+}
+
+function OrderingModeNotice({
+  mode,
+}: Readonly<{ mode: "dine_in" | "takeaway" | "view_only" }>) {
+  if (mode === "dine_in") return null;
+  if (mode === "view_only") {
+    return (
+      <div className="rounded-2xl border border-primary/20 bg-primary-soft/70 px-4 py-3 text-xs text-foreground">
+        <p className="font-bold text-primary">Viewing Menu Only (Instagram Bio Link)</p>
+        <p className="mt-0.5 text-[11px] text-muted">
+          To place an order, please scan the table QR at the venue or tap WhatsApp / Maps above.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+      <strong className="font-bold">Takeaway / Remote Order:</strong> Name &amp; 10-digit mobile
+      number are required at checkout so staff can confirm your order.
+    </div>
+  );
 }
 
 function getOrderStorageKey(token: string): string {
@@ -204,15 +247,36 @@ function ActiveOrdersBanner({
   );
 }
 
+function getContactPlaceholders(
+  isTakeaway: boolean,
+  copy: (typeof CUSTOMER_COPY)[CustomerLang],
+) {
+  if (isTakeaway) {
+    return {
+      namePlaceholder: "Your name (required) *",
+      phonePlaceholder: "10-digit mobile (required) *",
+    };
+  }
+  return {
+    namePlaceholder: copy.namePlaceholder,
+    phonePlaceholder: copy.phonePlaceholder,
+  };
+}
+
 export function CustomerMenuCart({
   token,
   items,
   tableLabel,
   showQuickService = false,
   onlinePaymentsEnabled = false,
+  orderingMode = "dine_in",
+  loyaltyConfig,
 }: CustomerMenuCartProps) {
+  const isViewOnly = orderingMode === "view_only";
+  const isTakeaway = orderingMode === "takeaway";
   const [lang, setLang] = useState<CustomerLang>("en");
   const copy = CUSTOMER_COPY[lang];
+  const { namePlaceholder, phonePlaceholder } = getContactPlaceholders(isTakeaway, copy);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -241,9 +305,22 @@ export function CustomerMenuCart({
     [cartOverride, storedCartRaw],
   );
 
+  const storedGuestPhone = useSyncExternalStore(
+    () => () => {},
+    () => {
+      try {
+        return globalThis.localStorage.getItem(getGuestPhoneStorageKey(token)) ?? "";
+      } catch {
+        return "";
+      }
+    },
+    () => "",
+  );
   const [notes, setNotes] = useState("");
   const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
+  const [phoneOverride, setPhoneOverride] = useState<string | null>(null);
+  const customerPhone = phoneOverride ?? storedGuestPhone;
+  const setCustomerPhone = (val: string) => setPhoneOverride(val);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [trackedOrders, setTrackedOrders] = useState<TrackedOrder[]>([]);
@@ -476,6 +553,14 @@ export function CustomerMenuCart({
 
   const placeOrder = async () => {
     setError(null);
+    if (isViewOnly) {
+      setError("This menu link is view-only. Please scan a table QR to order.");
+      return;
+    }
+    if (isTakeaway && (customerName.trim().length < 2 || !normalizePhoneKey(customerPhone))) {
+      setError("Please enter your name and a valid 10-digit mobile number for takeaway.");
+      return;
+    }
     setPlacing(true);
     try {
       const idempotencyKey =
@@ -504,6 +589,9 @@ export function CustomerMenuCart({
       if (!res.ok) {
         setError(data?.error?.message ?? "Could not place your order.");
         return;
+      }
+      if (customerPhone.trim()) {
+        persistGuestPhone(token, customerPhone);
       }
       const nextOrder = data.order as TrackedOrder;
       const previousNumbers = savedOrderNumbers.filter(
@@ -580,13 +668,31 @@ export function CustomerMenuCart({
       {/* Optional quick service bar */}
       {showQuickService && <QuickServiceBar token={token} lang={lang} />}
 
+      {/* Instagram bio / takeaway mode notice */}
+      <OrderingModeNotice mode={orderingMode} />
+
+      {/* Customer Loyalty Milestone Tracker (only when enabled by business) */}
+      {loyaltyConfig?.enabled && (
+        <LoyaltyProgressCard
+          token={token}
+          config={loyaltyConfig}
+          savedPhone={storedGuestPhone}
+          onPhoneSaved={(phone) => {
+            persistGuestPhone(token, phone);
+            setPhoneOverride(phone);
+          }}
+        />
+      )}
+
       {/* Return-to-active-orders banner */}
-      <ActiveOrdersBanner
-        orderNumbers={savedOrderNumbers}
-        loading={loadingSavedOrder}
-        copy={copy}
-        onOpen={() => void openSavedOrderTracker()}
-      />
+      {!isViewOnly && (
+        <ActiveOrdersBanner
+          orderNumbers={savedOrderNumbers}
+          loading={loadingSavedOrder}
+          copy={copy}
+          onOpen={() => void openSavedOrderTracker()}
+        />
+      )}
 
       {/* Today's Offers & Specials Strip */}
       {featuredOrOfferItems.length > 0 && !search.trim() && (
@@ -650,7 +756,7 @@ export function CustomerMenuCart({
                           </div>
                         )}
                       </div>
-                      {qty === 0 ? (
+                      {!isViewOnly && (qty === 0 ? (
                         <button
                           type="button"
                           onClick={() => changeQty(item.id, 1)}
@@ -662,7 +768,7 @@ export function CustomerMenuCart({
                         <span className="rounded-lg bg-primary px-2 py-1 text-[11px] font-bold text-white tabular-nums">
                           {copy.inCart(qty)}
                         </span>
-                      )}
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -894,12 +1000,14 @@ export function CustomerMenuCart({
                                 )}
                               </div>
 
-                              <QtyControl
-                                item={item}
-                                qty={qty}
-                                addLabel={copy.add}
-                                onChange={changeQty}
-                              />
+                              {!isViewOnly && (
+                                <QtyControl
+                                  item={item}
+                                  qty={qty}
+                                  addLabel={copy.add}
+                                  onChange={changeQty}
+                                />
+                              )}
                             </div>
                           </div>
                         </div>
@@ -919,13 +1027,14 @@ export function CustomerMenuCart({
           item={selectedDish}
           qty={cart[selectedDish.id] ?? 0}
           lang={lang}
+          viewOnly={isViewOnly}
           onClose={() => setSelectedDish(null)}
           onChangeQty={changeQty}
         />
       )}
 
       {/* Expandable Cart Sheet */}
-      {totalCount > 0 && cartOpen && (
+      {!isViewOnly && totalCount > 0 && cartOpen && (
         <dialog
           open
           aria-modal="true"
@@ -1012,14 +1121,16 @@ export function CustomerMenuCart({
               <input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder={copy.namePlaceholder}
+                placeholder={namePlaceholder}
+                required={isTakeaway}
                 maxLength={80}
                 className="input-field !text-xs"
               />
               <input
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder={copy.phonePlaceholder}
+                placeholder={phonePlaceholder}
+                required={isTakeaway}
                 type="tel"
                 maxLength={20}
                 className="input-field !text-xs"
@@ -1064,7 +1175,7 @@ export function CustomerMenuCart({
       )}
 
       {/* Sticky Bottom Checkout Bar */}
-      {totalCount > 0 && !cartOpen && (
+      {!isViewOnly && totalCount > 0 && !cartOpen && (
         <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-4">
           <div className="mx-auto max-w-xl overflow-hidden rounded-2xl bg-admin-bg text-white shadow-2xl">
             {totalSavingsMinorUnits > 0 && (

@@ -13,6 +13,11 @@ import {
 } from "@/components/customer/customer-menu-cart";
 import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
 import { resolveVenueSocialLinks } from "@/lib/social/links";
+import {
+  DEFAULT_LOYALTY_CONFIG,
+  resolveMainMenuOrderMode,
+  type LoyaltyConfig,
+} from "@/modules/crm/loyalty";
 
 type RawCustomerMenuRow = {
   id: string;
@@ -31,6 +36,35 @@ type RawCustomerMenuRow = {
     | { name?: string; sort_order?: number | null; is_active?: boolean | null }[]
     | null;
 };
+
+function resolveOrderAndLoyalty(
+  resourceType: string,
+  row: {
+    main_menu_order_mode?: string | null;
+    loyalty_enabled?: boolean | null;
+    loyalty_target_orders?: number | null;
+    loyalty_reward_label?: string | null;
+  } | null,
+): {
+  orderingMode: "dine_in" | "takeaway" | "view_only";
+  loyaltyConfig: LoyaltyConfig;
+} {
+  const orderingMode =
+    resourceType === "menu"
+      ? resolveMainMenuOrderMode(row?.main_menu_order_mode)
+      : "dine_in";
+  return {
+    orderingMode,
+    loyaltyConfig: {
+      enabled: Boolean(row?.loyalty_enabled),
+      targetOrders: Number(
+        row?.loyalty_target_orders ?? DEFAULT_LOYALTY_CONFIG.targetOrders,
+      ),
+      rewardLabel:
+        row?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
+    },
+  };
+}
 
 async function CustomerQrContent({
   searchParams,
@@ -167,7 +201,7 @@ async function CustomerQrContent({
     qr.resource_type === "room" ||
     qr.resource_type === "reception";
 
-  const [flagRes, orgPayRes, cfgRes, brandingRes] = await Promise.all([
+  const [flagRes, orgPayRes, cfgRes, brandingRes, loyaltyRes] = await Promise.all([
     admin
       .from("platform_feature_flags")
       .select("is_enabled")
@@ -190,12 +224,25 @@ async function CustomerQrContent({
       )
       .eq("organization_id", qr.organization_id)
       .maybeSingle(),
+    admin
+      .from("business_profiles")
+      .select(
+        "main_menu_order_mode, loyalty_enabled, loyalty_target_orders, loyalty_reward_label",
+      )
+      .eq("organization_id", qr.organization_id)
+      .maybeSingle(),
   ]);
   const onlinePaymentsEnabled = Boolean(
     flagRes.data?.is_enabled &&
       orgPayRes.data?.online_payments_enabled &&
       !cfgRes.error &&
       cfgRes.data?.is_configured,
+  );
+
+  const loyaltyRow = loyaltyRes.error ? null : loyaltyRes.data;
+  const { orderingMode, loyaltyConfig } = resolveOrderAndLoyalty(
+    qr.resource_type,
+    loyaltyRow,
   );
 
   const branding = brandingRes.error ? null : brandingRes.data;
@@ -303,6 +350,8 @@ async function CustomerQrContent({
         tableLabel={qr.label}
         showQuickService={showQuickService}
         onlinePaymentsEnabled={onlinePaymentsEnabled}
+        orderingMode={orderingMode}
+        loyaltyConfig={loyaltyConfig}
       />
     </div>
   );

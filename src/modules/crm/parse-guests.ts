@@ -1,3 +1,5 @@
+import { normalizePhoneKey } from "./loyalty.ts";
+
 export interface RawOrderForGuest {
   totalMinorUnits: number;
   status: string;
@@ -45,6 +47,20 @@ export function parseGuestFromNotes(notes: string | null): {
   const beforeDash = remainder.split("—")[0]?.trim() ?? "";
   if (!beforeDash) return { source, name: null, phone: null };
 
+  // Also support legacy "Guest: Name (9876543210)" format without regex backtracking
+  if (beforeDash.toLowerCase().startsWith("guest:")) {
+    const body = beforeDash.slice(6).trim();
+    const openIdx = body.indexOf("(");
+    const closeIdx = openIdx >= 0 ? body.indexOf(")", openIdx + 1) : -1;
+    if (openIdx >= 0 && closeIdx > openIdx) {
+      return {
+        source,
+        name: body.slice(0, openIdx).trim() || null,
+        phone: body.slice(openIdx + 1, closeIdx).trim() || null,
+      };
+    }
+  }
+
   const segments = beforeDash.split("·").map((s) => s.trim()).filter(Boolean);
   let name: string | null = null;
   let phone: string | null = null;
@@ -68,9 +84,11 @@ function upsertGuestRecord(
   const parsed = parseGuestFromNotes(order.customerNotes);
   if (!parsed.name && !parsed.phone) return;
 
-  const normalizedPhone = parsed.phone?.replaceAll(/\D/g, "") ?? "";
-  const key = normalizedPhone
-    ? `phone:${normalizedPhone}`
+  const canonicalPhone = normalizePhoneKey(parsed.phone);
+  const rawDigits = parsed.phone?.replaceAll(/\D/g, "") ?? "";
+  const phoneKey = canonicalPhone || rawDigits;
+  const key = phoneKey
+    ? `phone:${phoneKey}`
     : `name:${(parsed.name ?? "").toLowerCase()}`;
 
   const existing = guests.get(key);
@@ -78,7 +96,7 @@ function upsertGuestRecord(
     guests.set(key, {
       key,
       name: parsed.name ?? "Guest",
-      phone: parsed.phone,
+      phone: canonicalPhone || parsed.phone,
       visitCount: 1,
       totalSpendMinorUnits: order.totalMinorUnits,
       lastVisitAt: order.createdAt,
@@ -93,7 +111,7 @@ function upsertGuestRecord(
     existing.lastVisitAt = order.createdAt;
     existing.lastSource = parsed.source ?? existing.lastSource;
   }
-  existing.phone ??= parsed.phone;
+  existing.phone ??= canonicalPhone || parsed.phone;
   if (existing.name === "Guest" && parsed.name) {
     existing.name = parsed.name;
   }
