@@ -234,9 +234,12 @@ export function MenuBannerSettings({
                 type="url"
                 value={mapsUrl}
                 onChange={(e) => setMapsUrl(e.target.value)}
-                placeholder="https://maps.google.com/..."
+                placeholder="https://g.page/r/.../review or https://maps.google.com/..."
                 className="input-field bg-surface !py-2 !text-xs"
               />
+              <span className="block text-[10px] font-normal text-muted">
+                Enables the 1-click Google Review Assistant on all QR menus.
+              </span>
             </label>
             <label className="block space-y-1 text-[11px] font-semibold text-muted">
               <span>Facebook URL</span>

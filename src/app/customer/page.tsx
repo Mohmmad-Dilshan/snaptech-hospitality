@@ -12,7 +12,9 @@ import {
   type PublicMenuItem,
 } from "@/components/customer/customer-menu-cart";
 import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
+import { GoogleReviewBanner } from "@/components/customer/google-review-banner";
 import { resolveVenueSocialLinks } from "@/lib/social/links";
+import { isSafeGoogleReviewUrl } from "@/modules/reviews/templates";
 import {
   DEFAULT_LOYALTY_CONFIG,
   resolveMainMenuOrderMode,
@@ -63,6 +65,44 @@ function resolveOrderAndLoyalty(
       rewardLabel:
         row?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
     },
+  };
+}
+
+function resolveVenueBranding(
+  branding: {
+    banner_url?: string | null;
+    logo_url?: string | null;
+    promo_banner_text?: string | null;
+    instagram_url?: string | null;
+    whatsapp_number?: string | null;
+    maps_url?: string | null;
+    facebook_url?: string | null;
+  } | null,
+) {
+  const bannerUrl = branding?.banner_url
+    ? buildOptimizedCloudinaryUrl(branding.banner_url)
+    : null;
+  const logoUrl = branding?.logo_url
+    ? buildOptimizedCloudinaryUrl(branding.logo_url)
+    : null;
+  const promoText = branding?.promo_banner_text?.trim() || null;
+  const socialLinks = {
+    instagramUrl: branding?.instagram_url ?? null,
+    whatsappNumber: branding?.whatsapp_number ?? null,
+    mapsUrl: branding?.maps_url ?? null,
+    facebookUrl: branding?.facebook_url ?? null,
+  };
+  const hasSocialLinks = resolveVenueSocialLinks(socialLinks).length > 0;
+  const safeGoogleReviewUrl = isSafeGoogleReviewUrl(socialLinks.mapsUrl)
+    ? socialLinks.mapsUrl!.trim()
+    : null;
+  return {
+    bannerUrl,
+    logoUrl,
+    promoText,
+    socialLinks,
+    hasSocialLinks,
+    safeGoogleReviewUrl,
   };
 }
 
@@ -256,21 +296,15 @@ async function CustomerQrContent({
       pinRes.data?.table_pin_code,
   );
 
-  const branding = brandingRes.error ? null : brandingRes.data;
-  const bannerUrl = branding?.banner_url
-    ? buildOptimizedCloudinaryUrl(branding.banner_url)
-    : null;
-  const logoUrl = branding?.logo_url
-    ? buildOptimizedCloudinaryUrl(branding.logo_url)
-    : null;
-  const promoText = branding?.promo_banner_text?.trim() || null;
-  const socialLinks = {
-    instagramUrl: branding?.instagram_url ?? null,
-    whatsappNumber: branding?.whatsapp_number ?? null,
-    mapsUrl: branding?.maps_url ?? null,
-    facebookUrl: branding?.facebook_url ?? null,
-  };
-  const hasSocialLinks = resolveVenueSocialLinks(socialLinks).length > 0;
+  const {
+    bannerUrl,
+    logoUrl,
+    promoText,
+    socialLinks,
+    hasSocialLinks,
+    safeGoogleReviewUrl,
+  } = resolveVenueBranding(brandingRes.error ? null : brandingRes.data);
+  const venueDisplayName = orgName ?? "our venue";
 
   return (
     <div className="w-full max-w-xl space-y-4">
@@ -355,10 +389,19 @@ async function CustomerQrContent({
         </div>
       </header>
 
+      {safeGoogleReviewUrl && (
+        <GoogleReviewBanner
+          venueName={venueDisplayName}
+          reviewUrl={safeGoogleReviewUrl}
+        />
+      )}
+
       <CustomerMenuCart
         token={rawToken}
         items={items}
         tableLabel={qr.label}
+        venueName={venueDisplayName}
+        googleReviewUrl={safeGoogleReviewUrl}
         showQuickService={showQuickService}
         onlinePaymentsEnabled={onlinePaymentsEnabled}
         orderingMode={orderingMode}
