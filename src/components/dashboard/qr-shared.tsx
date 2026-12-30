@@ -613,6 +613,9 @@ export function QrActionButtons({
     }
   };
 
+  let saveButtonLabel = themeId === "plain" ? "Save Plain Card" : "Save Poster";
+  if (savingPoster) saveButtonLabel = "Saving...";
+
   return (
     <div className="space-y-2">
       <div className={columnsClass}>
@@ -623,7 +626,7 @@ export function QrActionButtons({
           className="btn-primary !py-2 !text-xs disabled:opacity-60"
         >
           <Download className="h-3.5 w-3.5" />
-          <span>{savingPoster ? "Saving..." : themeId === "plain" ? "Save Plain Card" : "Save Poster"}</span>
+          <span>{saveButtonLabel}</span>
         </button>
         <button
           type="button"

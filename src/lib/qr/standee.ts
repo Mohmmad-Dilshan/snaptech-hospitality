@@ -551,36 +551,51 @@ function renderCardHtml(
   layout: QrPrintLayoutSpec,
   showVenueName: boolean,
 ): string {
+  const safeLabel = escapeHtml(card.label);
+  const safeBrand = escapeHtml(card.businessName);
+  const safeTagline = escapeHtml(card.tagline);
+  const subtitleHtml = card.subtitle ? `<p class="sub">${escapeHtml(card.subtitle)}</p>` : "";
+
   if (isPlain) {
+    const plainBrandHtml = showVenueName ? `<div class="plain-brand">${safeBrand}</div>` : "";
+    const plainFooterHtml = subtitleHtml || `<p class="plain-tag">${safeTagline}</p>`;
     return `
       <div class="cell">
         <article class="card">
-          ${showVenueName ? `<div class="plain-brand">${escapeHtml(card.businessName)}</div>` : ""}
+          ${plainBrandHtml}
           <div class="qr-box">
-            <img src="${card.pngDataUrl}" alt="QR code for ${escapeHtml(card.label)}" />
+            <img src="${card.pngDataUrl}" alt="QR code for ${safeLabel}" />
           </div>
-          <h2 class="label">${escapeHtml(card.label)}</h2>
-          ${card.subtitle ? `<p class="sub">${escapeHtml(card.subtitle)}</p>` : `<p class="plain-tag">${escapeHtml(card.tagline)}</p>`}
+          <h2 class="label">${safeLabel}</h2>
+          ${plainFooterHtml}
         </article>
       </div>`;
   }
 
+  const eyebrowHtml = layout.showEyebrow ? `<div class="eyebrow">WELCOME TO</div>` : "";
+  const heroHtml = showVenueName
+    ? `<div class="hero-band">${eyebrowHtml}<div class="brand">${safeBrand}</div></div>`
+    : "";
+  const stepsHtml = layout.showSteps
+    ? `<div class="steps">${buildPrintCardSteps(Boolean(card.isWifi))}</div>`
+    : "";
+  const footerHtml =
+    layout.perPage <= 6
+      ? `<p class="foot">POWERED BY ${escapeHtml(APP_CONFIG.brand.toUpperCase())}</p>`
+      : "";
+
   return `
     <div class="cell">
       <article class="card">
-        ${
-          showVenueName
-            ? `<div class="hero-band">${layout.showEyebrow ? `<div class="eyebrow">WELCOME TO</div>` : ""}<div class="brand">${escapeHtml(card.businessName)}</div></div>`
-            : ""
-        }
-        <div class="pill-wrap"><div class="pill">${escapeHtml(card.tagline)}</div></div>
+        ${heroHtml}
+        <div class="pill-wrap"><div class="pill">${safeTagline}</div></div>
         <div class="qr-box">
-          <img src="${card.pngDataUrl}" alt="QR code for ${escapeHtml(card.label)}" />
+          <img src="${card.pngDataUrl}" alt="QR code for ${safeLabel}" />
         </div>
-        <h2 class="label">${escapeHtml(card.label)}</h2>
-        ${card.subtitle ? `<p class="sub">${escapeHtml(card.subtitle)}</p>` : ""}
-        ${layout.showSteps ? `<div class="steps">${buildPrintCardSteps(Boolean(card.isWifi))}</div>` : ""}
-        ${layout.perPage <= 6 ? `<p class="foot">POWERED BY ${escapeHtml(APP_CONFIG.brand.toUpperCase())}</p>` : ""}
+        <h2 class="label">${safeLabel}</h2>
+        ${subtitleHtml}
+        ${stepsHtml}
+        ${footerHtml}
       </article>
     </div>`;
 }
