@@ -3,6 +3,7 @@
 import {
   BarChart3,
   BedDouble,
+  BookOpen,
   Boxes,
   Building2,
   ChefHat,
@@ -38,6 +39,7 @@ export type NavIconKey =
   | "analytics"
   | "hotel"
   | "subscription"
+  | "guide"
   | "overview"
   | "organizations"
   | "controls"
@@ -59,6 +61,7 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   analytics: BarChart3,
   hotel: BedDouble,
   subscription: CreditCard,
+  guide: BookOpen,
   overview: LayoutDashboard,
   organizations: Building2,
   controls: SlidersHorizontal,

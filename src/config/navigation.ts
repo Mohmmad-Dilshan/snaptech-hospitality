@@ -13,4 +13,5 @@ export const BUSINESS_DASHBOARD_NAV: readonly SidebarNavItem[] = [
   { label: "Customers", href: "/dashboard/crm", group: "Business", icon: "crm" },
   { label: "Staff & Roles", href: "/dashboard/staff", group: "Business", icon: "staff" },
   { label: "Hotel Rooms", href: "/dashboard/hotel", group: "Business", icon: "hotel" },
+  { label: "Feature Guide", href: "/dashboard/guide", group: "Help", icon: "guide" },
 ];
