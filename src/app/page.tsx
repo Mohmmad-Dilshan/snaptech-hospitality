@@ -209,10 +209,10 @@ export default function HomePage() {
                 Transparent Pricing
               </p>
               <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-                Free for your first 30 days.
+                One simple price. Everything included.
               </h2>
               <p className="mt-2 text-sm text-muted">
-                Full access to every module during your trial. Upgrade only when it earns its keep.
+                First 30 days free — then choose 1, 3, 6, or 12 months with zero feature locks.
               </p>
             </div>
 
