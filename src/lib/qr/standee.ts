@@ -517,7 +517,69 @@ function buildPlainPrintCss(layout: QrPrintLayoutSpec): string {
   `;
 }
 
+const THEME_PRINT_METRICS = {
+  regular: {
+    qrBoxPad: "2.6mm",
+    stagePad: "3mm",
+    bracketSize: "5.8mm",
+    bracketWeight: "0.9mm",
+    heroBottomPad: "4.2mm",
+    pillPad: "1.1mm 3.6mm",
+    qrStageMargin: "0.8mm 0 1mm",
+    qrBoxRadius: "3.2mm",
+    stepsGap: "1.6mm",
+    stepsMargin: "2mm 2mm 0",
+    stepPad: "0.8mm 2.1mm",
+    stepNumBox: "3.4mm",
+    stepNumSize: "5pt",
+    dividerMargin: "2.2mm auto 1.4mm",
+    frameInset: "2mm",
+  },
+  compact: {
+    qrBoxPad: "1.6mm",
+    stagePad: "2mm",
+    bracketSize: "4.2mm",
+    bracketWeight: "0.9mm",
+    heroBottomPad: "3mm",
+    pillPad: "0.6mm 2.2mm",
+    qrStageMargin: "0.8mm 0 1mm",
+    qrBoxRadius: "2.2mm",
+    stepsGap: "1mm",
+    stepsMargin: "1.4mm 1.5mm 0",
+    stepPad: "0.5mm 1.5mm",
+    stepNumBox: "2.6mm",
+    stepNumSize: "4pt",
+    dividerMargin: "1.5mm auto 1mm",
+    frameInset: "2mm",
+  },
+  mini: {
+    qrBoxPad: "1.1mm",
+    stagePad: "1.5mm",
+    bracketSize: "3.2mm",
+    bracketWeight: "0.65mm",
+    heroBottomPad: "2.4mm",
+    pillPad: "0.6mm 2.2mm",
+    qrStageMargin: "0.4mm 0",
+    qrBoxRadius: "2.2mm",
+    stepsGap: "1mm",
+    stepsMargin: "1.4mm 1.5mm 0",
+    stepPad: "0.5mm 1.5mm",
+    stepNumBox: "2.6mm",
+    stepNumSize: "4pt",
+    dividerMargin: "1.5mm auto 1mm",
+    frameInset: "1.2mm",
+  },
+} as const;
+
+function resolveThemePrintTier(perPage: QrPerPage) {
+  if (perPage >= 9) return THEME_PRINT_METRICS.mini;
+  if (perPage >= 6) return THEME_PRINT_METRICS.compact;
+  return THEME_PRINT_METRICS.regular;
+}
+
 function buildThemePrintCss(theme: StandeeTheme, layout: QrPrintLayoutSpec): string {
+  const m = resolveThemePrintTier(layout.perPage);
+  const mini = layout.perPage >= 9;
   const heroBg = theme.isDark
     ? `radial-gradient(circle at 50% 0%, ${theme.accentSoft}, transparent 75%)`
     : `linear-gradient(135deg, ${theme.headerStart}, ${theme.headerEnd})`;
@@ -525,65 +587,35 @@ function buildThemePrintCss(theme: StandeeTheme, layout: QrPrintLayoutSpec): str
   const pillFg = theme.isDark ? theme.pillText : theme.accent;
   const pillBd = theme.isDark ? theme.accentBorder : theme.cardBorder;
   const eyebrowFg = theme.isDark ? theme.accent : "rgba(255,255,255,0.88)";
-  const compact = layout.perPage >= 6;
-  const mini = layout.perPage >= 9;
-  let qrBoxPad = "2.6mm";
-  if (mini) qrBoxPad = "1.1mm";
-  else if (compact) qrBoxPad = "1.6mm";
-
-  let stagePad = "3mm";
-  if (mini) stagePad = "1.5mm";
-  else if (compact) stagePad = "2mm";
-
-  let bracketSize = "5.8mm";
-  if (mini) bracketSize = "3.2mm";
-  else if (compact) bracketSize = "4.2mm";
-
-  let heroBottomPad = "4.2mm";
-  if (mini) heroBottomPad = "2.4mm";
-  else if (compact) heroBottomPad = "3mm";
-
-  let pillWrapMargin = "-2.4mm 0 2mm";
+  let pillWrapMargin = mini ? "-1.8mm 0 1.2mm" : "-2.4mm 0 2mm";
   if (theme.isDark) pillWrapMargin = "1mm 0 1.2mm";
-  else if (mini) pillWrapMargin = "-1.8mm 0 1.2mm";
-
-  const bracketWeight = mini ? "0.65mm" : "0.9mm";
   const innerFrameDisplay = theme.isDark ? "block" : "none";
   const heroRadius = theme.isDark ? "0" : "0 0 50% 50% / 0 0 3.2mm 3.2mm";
   const brandSizePt = mini ? Math.max(8, layout.brandPt) : layout.brandPt;
   const pillSizePt = mini ? 5.2 : layout.pillPt;
-  const pillPad = compact ? "0.6mm 2.2mm" : "1.1mm 3.6mm";
-  const qrStageMargin = mini ? "0.4mm 0" : "0.8mm 0 1mm";
-  const qrBoxRadius = compact ? "2.2mm" : "3.2mm";
   const shadowAlpha = theme.isDark ? "0.35" : "0.10";
-  const stepsGap = compact ? "1mm" : "1.6mm";
-  const stepsMargin = compact ? "1.4mm 1.5mm 0" : "2mm 2mm 0";
-  const stepPad = compact ? "0.5mm 1.5mm" : "0.8mm 2.1mm";
-  const stepNumBox = compact ? "2.6mm" : "3.4mm";
-  const stepNumSize = compact ? "4pt" : "5pt";
-  const dividerMargin = compact ? "1.5mm auto 1mm" : "2.2mm auto 1.4mm";
 
   return `
     .card { position: relative; overflow: hidden; width: 100%; display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%); border: 0.55mm solid ${theme.cardBorder}; border-radius: 4mm; padding-bottom: ${layout.cardPadMm}mm; text-align: center; color: ${theme.labelText}; page-break-inside: avoid; break-inside: avoid; }
-    .inner-frame { display: ${innerFrameDisplay}; position: absolute; inset: ${mini ? "1.2mm" : "2mm"}; border-radius: 2.8mm; border: 0.25mm solid ${theme.innerBorder}; pointer-events: none; z-index: 1; }
-    .hero-band { position: relative; z-index: 2; width: 100%; padding: ${layout.heroPadMm}mm 2.5mm ${heroBottomPad}; background: ${heroBg}; border-radius: ${heroRadius}; }
+    .inner-frame { display: ${innerFrameDisplay}; position: absolute; inset: ${m.frameInset}; border-radius: 2.8mm; border: 0.25mm solid ${theme.innerBorder}; pointer-events: none; z-index: 1; }
+    .hero-band { position: relative; z-index: 2; width: 100%; padding: ${layout.heroPadMm}mm 2.5mm ${m.heroBottomPad}; background: ${heroBg}; border-radius: ${heroRadius}; }
     .eyebrow { font-size: ${Math.max(4.5, layout.eyebrowPt)}pt; font-weight: 800; letter-spacing: 0.18em; color: ${eyebrowFg}; margin-bottom: 0.6mm; }
     .brand { font-weight: 800; font-size: ${brandSizePt}pt; letter-spacing: -0.02em; color: ${theme.brandText}; line-height: 1.12; }
     .pill-wrap { margin: ${pillWrapMargin}; position: relative; z-index: 3; }
-    .pill { display: inline-block; background: ${pillBg}; color: ${pillFg}; border: 0.35mm solid ${pillBd}; border-radius: 999px; font-weight: 800; font-size: ${pillSizePt}pt; letter-spacing: 0.1em; text-transform: uppercase; padding: ${pillPad}; }
-    .qr-stage { position: relative; z-index: 2; display: inline-block; padding: ${stagePad}; margin: ${qrStageMargin}; }
-    .b { position: absolute; width: ${bracketSize}; height: ${bracketSize}; border-color: ${theme.bracket}; border-style: solid; }
-    .tl { top: 0; left: 0; border-width: ${bracketWeight} 0 0 ${bracketWeight}; border-top-left-radius: 2mm; }
-    .tr { top: 0; right: 0; border-width: ${bracketWeight} ${bracketWeight} 0 0; border-top-right-radius: 2mm; }
-    .bl { bottom: 0; left: 0; border-width: 0 0 ${bracketWeight} ${bracketWeight}; border-bottom-left-radius: 2mm; }
-    .br { bottom: 0; right: 0; border-width: 0 ${bracketWeight} ${bracketWeight} 0; border-bottom-right-radius: 2mm; }
-    .qr-box { background: #ffffff; border-radius: ${qrBoxRadius}; padding: ${qrBoxPad}; box-shadow: 0 1mm 3mm rgba(0,0,0,${shadowAlpha}); }
+    .pill { display: inline-block; background: ${pillBg}; color: ${pillFg}; border: 0.35mm solid ${pillBd}; border-radius: 999px; font-weight: 800; font-size: ${pillSizePt}pt; letter-spacing: 0.1em; text-transform: uppercase; padding: ${m.pillPad}; }
+    .qr-stage { position: relative; z-index: 2; display: inline-block; padding: ${m.stagePad}; margin: ${m.qrStageMargin}; }
+    .b { position: absolute; width: ${m.bracketSize}; height: ${m.bracketSize}; border-color: ${theme.bracket}; border-style: solid; }
+    .tl { top: 0; left: 0; border-width: ${m.bracketWeight} 0 0 ${m.bracketWeight}; border-top-left-radius: 2mm; }
+    .tr { top: 0; right: 0; border-width: ${m.bracketWeight} ${m.bracketWeight} 0 0; border-top-right-radius: 2mm; }
+    .bl { bottom: 0; left: 0; border-width: 0 0 ${m.bracketWeight} ${m.bracketWeight}; border-bottom-left-radius: 2mm; }
+    .br { bottom: 0; right: 0; border-width: 0 ${m.bracketWeight} ${m.bracketWeight} 0; border-bottom-right-radius: 2mm; }
+    .qr-box { background: #ffffff; border-radius: ${m.qrBoxRadius}; padding: ${m.qrBoxPad}; box-shadow: 0 1mm 3mm rgba(0,0,0,${shadowAlpha}); }
     .label { position: relative; z-index: 2; color: ${theme.labelText}; }
     .sub { position: relative; z-index: 2; color: ${theme.subText}; }
-    .steps { position: relative; z-index: 2; display: flex; justify-content: center; gap: ${stepsGap}; margin: ${stepsMargin}; flex-wrap: wrap; }
-    .step { display: inline-flex; align-items: center; gap: 0.9mm; background: ${theme.stepBg}; color: ${theme.stepText}; border-radius: 999px; font-size: ${Math.max(4.8, layout.footPt)}pt; font-weight: 700; padding: ${stepPad}; }
-    .step b { display: inline-flex; align-items: center; justify-content: center; width: ${stepNumBox}; height: ${stepNumBox}; border-radius: 999px; background: ${theme.stepNumBg}; color: ${theme.stepNumText}; font-size: ${stepNumSize}; }
-    .divider { position: relative; z-index: 2; width: 62%; height: 0.25mm; background: ${theme.divider}; margin: ${dividerMargin}; }
+    .steps { position: relative; z-index: 2; display: flex; justify-content: center; gap: ${m.stepsGap}; margin: ${m.stepsMargin}; flex-wrap: wrap; }
+    .step { display: inline-flex; align-items: center; gap: 0.9mm; background: ${theme.stepBg}; color: ${theme.stepText}; border-radius: 999px; font-size: ${Math.max(4.8, layout.footPt)}pt; font-weight: 700; padding: ${m.stepPad}; }
+    .step b { display: inline-flex; align-items: center; justify-content: center; width: ${m.stepNumBox}; height: ${m.stepNumBox}; border-radius: 999px; background: ${theme.stepNumBg}; color: ${theme.stepNumText}; font-size: ${m.stepNumSize}; }
+    .divider { position: relative; z-index: 2; width: 62%; height: 0.25mm; background: ${theme.divider}; margin: ${m.dividerMargin}; }
     .foot { position: relative; z-index: 2; margin: 0; font-size: ${Math.max(4.2, layout.footPt)}pt; letter-spacing: 0.12em; color: ${theme.footerText}; font-weight: 700; }
   `;
 }
@@ -661,41 +693,39 @@ function triggerIframePrint(html: string): boolean {
     iframe.style.width = "0";
     iframe.style.height = "0";
     iframe.style.border = "0";
-    document.body.appendChild(iframe);
-
-    const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
-    const win = iframe.contentWindow;
-    if (!doc || !win) {
-      iframe.remove();
-      return false;
-    }
-
-    doc.open();
-    doc.write(html);
-    doc.close();
 
     const cleanup = () => {
       setTimeout(() => iframe.remove(), 1000);
     };
 
-    const images = Array.from(doc.images);
-    Promise.all(
-      images.map((img) =>
-        img.complete
-          ? Promise.resolve()
-          : new Promise<void>((resolve) => {
-              img.onload = () => resolve();
-              img.onerror = () => resolve();
-            }),
-      ),
-    )
-      .then(() => {
-        win.focus();
-        win.print();
+    iframe.onload = () => {
+      const win = iframe.contentWindow;
+      const doc = iframe.contentDocument ?? win?.document;
+      if (!win || !doc) {
         cleanup();
-      })
-      .catch(cleanup);
+        return;
+      }
+      const images = Array.from(doc.images);
+      Promise.all(
+        images.map((img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise<void>((resolve) => {
+                img.onload = () => resolve();
+                img.onerror = () => resolve();
+              }),
+        ),
+      )
+        .then(() => {
+          win.focus();
+          win.print();
+          cleanup();
+        })
+        .catch(cleanup);
+    };
 
+    iframe.srcdoc = html;
+    document.body.appendChild(iframe);
     return true;
   } catch {
     return false;

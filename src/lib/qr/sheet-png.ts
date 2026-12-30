@@ -18,6 +18,13 @@ const A4_WIDTH_PX = 1654; // 210mm @ 200 DPI
 const A4_HEIGHT_PX = 2339; // 297mm @ 200 DPI
 const A4_MARGIN_PX = 64; // ~8mm safe margin
 
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -72,7 +79,7 @@ function drawPlainCell(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   card: PrintableQrCard,
-  rect: { x: number; y: number; w: number; h: number },
+  rect: Rect,
   showVenueName: boolean,
 ): void {
   const { x, y, w, h } = rect;
@@ -130,33 +137,78 @@ function drawCellBrackets(
   ctx.lineWidth = Math.max(3, Math.round(size * 0.018));
   ctx.lineCap = "round";
 
-  const drawCorner = (
-    sx: number, sy: number,
-    c1x: number, c1y: number,
-    cx: number, cy: number,
-    c2x: number, c2y: number,
-    ex: number, ey: number,
-  ) => {
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(c1x, c1y);
-    ctx.quadraticCurveTo(cx, cy, c2x, c2y);
-    ctx.lineTo(ex, ey);
-    ctx.stroke();
-  };
+  const corners: Array<readonly [number, number][]> = [
+    [[x, y + len], [x, y + r], [x, y], [x + r, y], [x + len, y]],
+    [[x + size - len, y], [x + size - r, y], [x + size, y], [x + size, y + r], [x + size, y + len]],
+    [[x, y + size - len], [x, y + size - r], [x, y + size], [x + r, y + size], [x + len, y + size]],
+    [[x + size - len, y + size], [x + size - r, y + size], [x + size, y + size], [x + size, y + size - r], [x + size, y + size - len]],
+  ];
 
-  drawCorner(x, y + len, x, y + r, x, y, x + r, y, x + len, y);
-  drawCorner(x + size - len, y, x + size - r, y, x + size, y, x + size, y + r, x + size, y + len);
-  drawCorner(x, y + size - len, x, y + size - r, x, y + size, x + r, y + size, x + len, y + size);
-  drawCorner(x + size - len, y + size, x + size - r, y + size, x + size, y + size, x + size, y + size - r, x + size, y + size - len);
+  for (const c of corners) {
+    ctx.beginPath();
+    ctx.moveTo(c[0][0], c[0][1]);
+    ctx.lineTo(c[1][0], c[1][1]);
+    ctx.quadraticCurveTo(c[2][0], c[2][1], c[3][0], c[3][1]);
+    ctx.lineTo(c[4][0], c[4][1]);
+    ctx.stroke();
+  }
   ctx.restore();
+}
+
+function drawThemedHeader(
+  ctx: CanvasRenderingContext2D,
+  rect: Rect,
+  radius: number,
+  pad: number,
+  theme: StandeeTheme,
+  businessName: string,
+): number {
+  const { x, y, w, h } = rect;
+  const cx = x + w / 2;
+  const headerH = Math.round(h * 0.19);
+
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, radius);
+  ctx.clip();
+
+  if (theme.isDark) {
+    const glow = ctx.createRadialGradient(cx, y + headerH * 0.5, 10, cx, y + headerH * 0.5, w * 0.72);
+    glow.addColorStop(0, theme.accentSoft);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x, y, w, headerH * 1.7);
+  } else {
+    const hGrad = ctx.createLinearGradient(x, y, x + w, y + headerH);
+    hGrad.addColorStop(0, theme.headerStart);
+    hGrad.addColorStop(1, theme.headerEnd);
+    ctx.fillStyle = hGrad;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y);
+    ctx.lineTo(x + w, y + headerH - Math.round(h * 0.02));
+    ctx.quadraticCurveTo(cx, y + headerH + Math.round(h * 0.025), x, y + headerH - Math.round(h * 0.02));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = theme.isDark ? theme.accent : "rgba(255,255,255,0.88)";
+  ctx.font = `800 ${Math.max(8, Math.round(w * 0.026))}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+  ctx.fillText("WELCOME TO", cx, y + Math.round(headerH * 0.34));
+
+  ctx.fillStyle = theme.brandText;
+  ctx.font = `800 ${Math.max(14, Math.round(w * 0.068))}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+  ctx.fillText(fitText(ctx, businessName, w - pad * 2), cx, y + Math.round(headerH * 0.7));
+  ctx.restore();
+
+  return y + headerH + (theme.isDark ? Math.round(h * 0.01) : -Math.round(h * 0.022));
 }
 
 function drawThemedCell(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   card: PrintableQrCard,
-  rect: { x: number; y: number; w: number; h: number },
+  rect: Rect,
   theme: StandeeTheme,
   showVenueName: boolean,
   perPage: QrPerPage,
@@ -166,7 +218,6 @@ function drawThemedCell(
   const cx = x + w / 2;
   const pad = Math.round(Math.min(w, h) * 0.055);
 
-  // Card background gradient
   drawRoundedRect(ctx, x, y, w, h, r);
   const bg = ctx.createLinearGradient(0, y, 0, y + h);
   bg.addColorStop(0, theme.cardBgStart);
@@ -174,45 +225,10 @@ function drawThemedCell(
   ctx.fillStyle = bg;
   ctx.fill();
 
-  // Clip header band cleanly
-  ctx.save();
-  drawRoundedRect(ctx, x, y, w, h, r);
-  ctx.clip();
-  let topContentBottom = y + pad;
-  if (showVenueName) {
-    const headerH = Math.round(h * 0.19);
-    if (theme.isDark) {
-      const glow = ctx.createRadialGradient(cx, y + headerH * 0.5, 10, cx, y + headerH * 0.5, w * 0.72);
-      glow.addColorStop(0, theme.accentSoft);
-      glow.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(x, y, w, headerH * 1.7);
-    } else {
-      const hGrad = ctx.createLinearGradient(x, y, x + w, y + headerH);
-      hGrad.addColorStop(0, theme.headerStart);
-      hGrad.addColorStop(1, theme.headerEnd);
-      ctx.fillStyle = hGrad;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + w, y);
-      ctx.lineTo(x + w, y + headerH - Math.round(h * 0.02));
-      ctx.quadraticCurveTo(cx, y + headerH + Math.round(h * 0.025), x, y + headerH - Math.round(h * 0.02));
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.textAlign = "center";
-    ctx.fillStyle = theme.isDark ? theme.accent : "rgba(255,255,255,0.88)";
-    ctx.font = `800 ${Math.max(8, Math.round(w * 0.026))}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
-    ctx.fillText("WELCOME TO", cx, y + Math.round(headerH * 0.34));
+  const topContentBottom = showVenueName
+    ? drawThemedHeader(ctx, rect, r, pad, theme, card.businessName)
+    : y + pad;
 
-    ctx.fillStyle = theme.brandText;
-    ctx.font = `800 ${Math.max(14, Math.round(w * 0.068))}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
-    ctx.fillText(fitText(ctx, card.businessName, w - pad * 2), cx, y + Math.round(headerH * 0.7));
-    topContentBottom = y + headerH + (theme.isDark ? Math.round(h * 0.01) : -Math.round(h * 0.022));
-  }
-  ctx.restore();
-
-  // Outer frame border + luxury inner hairline frame on dark themes
   drawRoundedRect(ctx, x, y, w, h, r);
   ctx.lineWidth = theme.id === "royal" ? 4 : 3;
   ctx.strokeStyle = theme.cardBorder;
@@ -226,10 +242,8 @@ function drawThemedCell(
     ctx.stroke();
   }
 
-  // Action tagline pill
   const pillH = Math.max(20, Math.round(h * 0.052));
-  const pillFont = Math.max(9, Math.round(w * 0.03));
-  ctx.font = `800 ${pillFont}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+  ctx.font = `800 ${Math.max(9, Math.round(w * 0.03))}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
   const pillText = card.tagline.toUpperCase();
   const pillW = Math.min(w - pad * 2, ctx.measureText(pillText).width + pillH * 1.3);
   drawRoundedRect(ctx, cx - pillW / 2, topContentBottom, pillW, pillH, pillH / 2);
@@ -242,12 +256,10 @@ function drawThemedCell(
   ctx.fillStyle = theme.isDark ? theme.pillText : theme.accent;
   ctx.fillText(pillText, cx, topContentBottom + pillH * 0.68);
 
-  // Floating white QR pedestal + colored L-brackets
   const bottomArea = Math.round(h * (perPage <= 6 ? 0.22 : 0.17));
   const availTop = topContentBottom + pillH + Math.round(h * 0.035);
   const availH = y + h - bottomArea - availTop;
-  const availW = w - pad * 2.6;
-  const qrBoxSize = Math.max(84, Math.min(availW, availH));
+  const qrBoxSize = Math.max(84, Math.min(w - pad * 2.6, availH));
   const qrBoxX = cx - qrBoxSize / 2;
   const qrBoxY = availTop + Math.round((availH - qrBoxSize) / 2);
 
@@ -264,7 +276,6 @@ function drawThemedCell(
   const bPad = Math.max(6, Math.round(qrBoxSize * 0.035));
   drawCellBrackets(ctx, qrBoxX - bPad, qrBoxY - bPad, qrBoxSize + bPad * 2, theme.bracket);
 
-  // Label
   const labelY = qrBoxY + qrBoxSize + Math.round(bottomArea * (perPage <= 6 ? 0.34 : 0.5));
   ctx.fillStyle = theme.labelText;
   ctx.font = `800 ${Math.max(15, Math.round(w * 0.075))}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
@@ -276,7 +287,6 @@ function drawThemedCell(
     ctx.fillText(fitText(ctx, card.subtitle, w - pad * 1.6), cx, labelY + Math.max(14, Math.round(w * 0.048)));
   }
 
-  // Divider + Powered by on 1..9 per page
   if (perPage <= 9) {
     const divY = y + h - Math.round(h * 0.075);
     ctx.fillStyle = theme.divider;
@@ -287,10 +297,7 @@ function drawThemedCell(
   }
 }
 
-function drawCutGuide(
-  ctx: CanvasRenderingContext2D,
-  rect: { x: number; y: number; w: number; h: number },
-): void {
+function drawCutGuide(ctx: CanvasRenderingContext2D, rect: Rect): void {
   ctx.save();
   ctx.strokeStyle = "#94a3b8";
   ctx.lineWidth = 2;
@@ -299,10 +306,7 @@ function drawCutGuide(
   ctx.restore();
 }
 
-function computeCellRect(
-  layout: QrPrintLayoutSpec,
-  index: number,
-): { x: number; y: number; w: number; h: number } {
+function computeCellRect(layout: QrPrintLayoutSpec, index: number): Rect {
   const gapPx = Math.round(layout.gapMm * 7.8);
   const availW = A4_WIDTH_PX - A4_MARGIN_PX * 2 - gapPx * (layout.cols - 1);
   const availH = A4_HEIGHT_PX - A4_MARGIN_PX * 2 - gapPx * (layout.rows - 1);
@@ -316,6 +320,52 @@ function computeCellRect(
     w,
     h,
   };
+}
+
+async function loadUniqueQrImages(
+  cards: readonly PrintableQrCard[],
+): Promise<Map<string, HTMLImageElement>> {
+  const uniqueImgs = new Map<string, HTMLImageElement>();
+  for (const card of cards) {
+    if (!uniqueImgs.has(card.pngDataUrl)) {
+      uniqueImgs.set(card.pngDataUrl, await loadImage(card.pngDataUrl));
+    }
+  }
+  return uniqueImgs;
+}
+
+function renderSheetPageCanvas(args: {
+  pageCards: readonly PrintableQrCard[];
+  uniqueImgs: Map<string, HTMLImageElement>;
+  layout: QrPrintLayoutSpec;
+  isPlain: boolean;
+  theme: StandeeTheme;
+  showVenueName: boolean;
+  showCutGuides: boolean;
+  perPage: QrPerPage;
+}): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = A4_WIDTH_PX;
+  canvas.height = A4_HEIGHT_PX;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is unavailable in this browser.");
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, A4_WIDTH_PX, A4_HEIGHT_PX);
+
+  for (let i = 0; i < args.pageCards.length; i += 1) {
+    const card = args.pageCards[i];
+    const img = args.uniqueImgs.get(card.pngDataUrl);
+    if (!img) continue;
+    const rect = computeCellRect(args.layout, i);
+    if (args.isPlain) {
+      drawPlainCell(ctx, img, card, rect, args.showVenueName);
+    } else {
+      drawThemedCell(ctx, img, card, rect, args.theme, args.showVenueName, args.perPage);
+    }
+    if (args.showCutGuides) drawCutGuide(ctx, rect);
+  }
+  return canvas;
 }
 
 /**
@@ -338,42 +388,20 @@ export async function downloadPrintSheetPng(
   const pages = chunkPrintableCards(expanded, perPage);
   const isPlain = style === "plain";
   const theme = getStandeeTheme(isPlain ? DEFAULT_STANDEE_THEME : style);
-
-  const uniqueImgs = new Map<string, HTMLImageElement>();
-  for (const card of cards) {
-    if (!uniqueImgs.has(card.pngDataUrl)) {
-      uniqueImgs.set(card.pngDataUrl, await loadImage(card.pngDataUrl));
-    }
-  }
-
+  const uniqueImgs = await loadUniqueQrImages(cards);
   const baseName = safeSlug(cards[0].businessName);
 
   for (let p = 0; p < pages.length; p += 1) {
-    const canvas = document.createElement("canvas");
-    canvas.width = A4_WIDTH_PX;
-    canvas.height = A4_HEIGHT_PX;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas is unavailable in this browser.");
-
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, A4_WIDTH_PX, A4_HEIGHT_PX);
-
-    const pageCards = pages[p];
-    for (let i = 0; i < pageCards.length; i += 1) {
-      const card = pageCards[i];
-      const img = uniqueImgs.get(card.pngDataUrl);
-      if (!img) continue;
-      const rect = computeCellRect(layout, i);
-      if (isPlain) {
-        drawPlainCell(ctx, img, card, rect, showVenueName);
-      } else {
-        drawThemedCell(ctx, img, card, rect, theme, showVenueName, perPage);
-      }
-      if (showCutGuides) {
-        drawCutGuide(ctx, rect);
-      }
-    }
-
+    const canvas = renderSheetPageCanvas({
+      pageCards: pages[p],
+      uniqueImgs,
+      layout,
+      isPlain,
+      theme,
+      showVenueName,
+      showCutGuides,
+      perPage,
+    });
     const link = document.createElement("a");
     link.href = canvas.toDataURL("image/png");
     const pageSuffix = pages.length > 1 ? `-p${p + 1}` : "";
