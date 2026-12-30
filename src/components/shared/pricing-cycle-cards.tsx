@@ -14,6 +14,22 @@ function formatMoneyShort(paise: number): string {
   return formatINR(paise).replace(".00", "");
 }
 
+const PLAN_AUDIENCE: Record<string, string> = {
+  free: "Try the full platform free",
+  starter: "For cafes, bakeries & QSR",
+  professional: "For busy restaurants & kitchens",
+  business_hotel: "For hotels, resorts & chains",
+};
+
+const ALL_INCLUSIVE_PERKS: readonly string[] = [
+  "All features unlocked (no locks)",
+  "QR Menu, Combos & Offer badges",
+  "Live Orders, KDS & KOT print",
+  "Staff, Billing, Inventory & CRM",
+  "Business App (PC & Mobile PWA)",
+  "No per-staff or per-QR restriction",
+];
+
 export function PricingCycleCards({
   plans,
   mode,
@@ -38,7 +54,6 @@ export function PricingCycleCards({
   const [cycle, setCycle] = useState<BillingCycle>(defaultCycle);
   const activeMeta = BILLING_CYCLES.find((c) => c.key === cycle) ?? BILLING_CYCLES[0];
 
-  // Find max % saving across paid plans for each cycle pill
   const maxDiscountByCycle = new Map<BillingCycle, number>();
   for (const c of BILLING_CYCLES) {
     let best = 0;
@@ -90,12 +105,11 @@ export function PricingCycleCards({
             );
           })}
         </div>
-        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
-          <Sparkles className="h-3.5 w-3.5 text-primary" />
+        <p className="inline-flex items-center gap-1.5 text-center text-xs font-medium text-muted">
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
           <span>
-            Every paid plan starts with a{" "}
-            <strong className="text-foreground">30-day free trial</strong> — then save big on{" "}
-            {activeMeta.label.toLowerCase()} billing.
+            <strong className="text-foreground">All features unlocked for everyone.</strong>{" "}
+            Start with a 30-day free trial — then save big on {activeMeta.label.toLowerCase()} plans.
           </span>
         </p>
       </div>
@@ -108,6 +122,7 @@ export function PricingCycleCards({
           const busy = pending && pendingCode === plan.code;
           const pricing = computeCyclePricing(plan, cycle);
           const isFree = plan.monthlyPriceMinorUnits <= 0;
+          const audience = PLAN_AUDIENCE[plan.code] ?? "Full hospitality platform";
 
           const cardClass = featured
             ? "border-primary bg-admin-bg text-white shadow-xl"
@@ -129,6 +144,7 @@ export function PricingCycleCards({
                     </span>
                   )}
                 </div>
+                <p className={`mt-1 text-xs ${mutedClass}`}>{audience}</p>
 
                 <div className="mt-4">
                   {isFree ? (
@@ -174,26 +190,16 @@ export function PricingCycleCards({
                 <p className={`mt-2.5 text-[11px] font-semibold ${featured ? "text-sky-300" : "text-primary"}`}>
                   {isCurrent
                     ? "Active on your venue"
-                    : `First ${plan.trialDays || 30} days free`}
+                    : `First ${plan.trialDays || 30} days free · Full access`}
                 </p>
 
-                <ul className={`mt-5 space-y-2 text-xs ${featured ? "text-white/80" : "text-muted"}`}>
-                  <li className="flex items-center gap-2">
-                    <Check className={`h-3.5 w-3.5 shrink-0 ${checkClass}`} />
-                    Up to {plan.maxOutlets} {plan.maxOutlets === 1 ? "outlet" : "outlets"}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className={`h-3.5 w-3.5 shrink-0 ${checkClass}`} />
-                    Up to {plan.maxStaff} staff accounts
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className={`h-3.5 w-3.5 shrink-0 ${checkClass}`} />
-                    Up to {plan.maxQrCodes} QR codes
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Check className={`h-3.5 w-3.5 shrink-0 ${checkClass}`} />
-                    {plan.modules.length} modules included
-                  </li>
+                <ul className={`mt-5 space-y-2 text-xs ${featured ? "text-white/85" : "text-muted"}`}>
+                  {ALL_INCLUSIVE_PERKS.map((perk) => (
+                    <li key={perk} className="flex items-start gap-2">
+                      <Check className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${checkClass}`} />
+                      <span>{perk}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
 
