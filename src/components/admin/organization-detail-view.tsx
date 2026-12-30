@@ -29,6 +29,8 @@ import {
   VALID_PLAN_CODES,
   type ValidPlanCode,
 } from "@/modules/features/constants";
+import type { OrgSubscriptionLifecycle } from "@/modules/subscriptions/lifecycle";
+import { OrgSubscriptionControlCard } from "@/components/admin/org-subscription-control";
 
 export interface OrgDetailData {
   id: string;
@@ -41,6 +43,7 @@ export interface OrgDetailData {
   createdAt: string;
   controlsReady: boolean;
   gatewayConnected: boolean;
+  lifecycle: OrgSubscriptionLifecycle;
   branding: {
     bannerUrl: string | null;
     logoUrl: string | null;
@@ -349,6 +352,20 @@ export function OrganizationDetailView({
           ))}
         </div>
       </section>
+
+      {/* Per-Business Trial & Paid Expiry Controls */}
+      <OrgSubscriptionControlCard
+        organizationId={data.id}
+        initialPlanCode={data.planCode}
+        initialLifecycle={data.lifecycle}
+        onUpdated={(nextPlanCode, nextLifecycle) =>
+          setData((prev) => ({
+            ...prev,
+            planCode: nextPlanCode,
+            lifecycle: nextLifecycle,
+          }))
+        }
+      />
 
       {/* 6 Live Business KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">

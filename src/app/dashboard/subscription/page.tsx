@@ -8,6 +8,10 @@ import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import { getPlatformFeatureFlags } from "@/modules/features/flags";
+import {
+  computeOrgSubscriptionLifecycle,
+  type OrgSubscriptionLifecycle,
+} from "@/modules/subscriptions/lifecycle";
 import { getEffectivePlans } from "@/modules/subscriptions/plans";
 
 async function SubscriptionContent() {
@@ -19,14 +23,22 @@ async function SubscriptionContent() {
 
   let currentPlanCode = "free";
   let latestRequest: LatestUpgradeRequest | null = null;
+  let lifecycle: OrgSubscriptionLifecycle | null = null;
 
   if (ctx?.organizationId) {
     const supabase = await createSupabaseServerClient();
-    const [orgRes, reqRes] = await Promise.all([
+    const [orgRes, subRes, reqRes] = await Promise.all([
       supabase
         .from("organizations")
-        .select("plan_code")
+        .select("plan_code, created_at")
         .eq("id", ctx.organizationId)
+        .maybeSingle(),
+      supabase
+        .from("subscriptions")
+        .select("status, trial_ends_at, current_period_end, updated_at")
+        .eq("organization_id", ctx.organizationId)
+        .order("updated_at", { ascending: false })
+        .limit(1)
         .maybeSingle(),
       flags.plan_upgrades
         ? supabase
@@ -41,6 +53,19 @@ async function SubscriptionContent() {
 
     if (orgRes.data?.plan_code) {
       currentPlanCode = orgRes.data.plan_code;
+    }
+    if (orgRes.data?.created_at) {
+      const subRow = subRes.error ? null : subRes.data;
+      lifecycle = computeOrgSubscriptionLifecycle(
+        orgRes.data.created_at,
+        subRow
+          ? {
+              status: subRow.status,
+              trialEndsAt: subRow.trial_ends_at,
+              currentPeriodEnd: subRow.current_period_end,
+            }
+          : null,
+      );
     }
     if (reqRes.data) {
       latestRequest = {
@@ -59,6 +84,7 @@ async function SubscriptionContent() {
       upgradesEnabled={flags.plan_upgrades}
       canRequest={canRequest}
       latestRequest={latestRequest}
+      lifecycle={lifecycle}
       plans={plans}
     />
   );
@@ -69,7 +95,7 @@ export default function SubscriptionPage() {
     <DashboardShell
       sectionLabel="Settings"
       title="Plan & Free Trial"
-      subtitle="Every new business gets 30 days free with all features unlocked."
+      subtitle="Track your venue's exact trial countdown and save on 3M, 6M & 1-Year bundles."
       navItems={BUSINESS_DASHBOARD_NAV}
       activeHref="/dashboard/subscription"
     >

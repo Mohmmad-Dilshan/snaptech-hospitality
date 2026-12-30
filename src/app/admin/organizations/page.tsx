@@ -13,6 +13,7 @@ import { decryptQrToken } from "@/lib/qr/token";
 import { resolveLiveOriginFromHeaders } from "@/lib/url/request-origin";
 import { SHOWCASE_VENUES } from "@/modules/admin/showcase-data";
 import { getQrEncryptionSecret } from "@/modules/qr/service";
+import { computeOrgSubscriptionLifecycle } from "@/modules/subscriptions/lifecycle";
 
 type RawAdminOrg = {
   id: string;
@@ -23,6 +24,14 @@ type RawAdminOrg = {
   created_at: string;
   plan_code?: string | null;
   online_payments_enabled?: boolean | null;
+};
+
+type RawSub = {
+  organization_id: string;
+  status: string;
+  trial_ends_at?: string | null;
+  current_period_end?: string | null;
+  updated_at?: string | null;
 };
 
 type RawProfile = {
@@ -88,7 +97,7 @@ async function OrganizationsBody() {
   const qrSecret = getQrEncryptionSecret();
   const origin = resolveLiveOriginFromHeaders(await headers());
 
-  const [orgsRes, profilesRes, menuRes, qrRes, orderRes] = await Promise.all([
+  const [orgsRes, profilesRes, menuRes, qrRes, orderRes, subsRes] = await Promise.all([
     admin
       .from("organizations")
       .select("id, name, slug, business_type, status, created_at, plan_code, online_payments_enabled")
@@ -104,6 +113,10 @@ async function OrganizationsBody() {
       .eq("status", "active")
       .order("created_at", { ascending: true }),
     admin.from("orders").select("organization_id"),
+    admin
+      .from("subscriptions")
+      .select("organization_id, status, trial_ends_at, current_period_end, updated_at")
+      .order("updated_at", { ascending: false }),
   ]);
 
   let rawOrgs: RawAdminOrg[] = (orgsRes.data ?? []) as RawAdminOrg[];
@@ -131,6 +144,15 @@ async function OrganizationsBody() {
     profileMap.set(p.organization_id, p);
   }
 
+  const latestSubByOrg = new Map<string, RawSub>();
+  if (!subsRes.error) {
+    for (const s of (subsRes.data ?? []) as RawSub[]) {
+      if (!latestSubByOrg.has(s.organization_id)) {
+        latestSubByOrg.set(s.organization_id, s);
+      }
+    }
+  }
+
   const qrRows = (qrRes.error ? [] : (qrRes.data ?? [])) as RawQr[];
   const qrPreviewMap = await buildOrgQrPreviewMap(qrRows, qrSecret, origin);
 
@@ -142,6 +164,17 @@ async function OrganizationsBody() {
   const rows: AdminOrgRow[] = rawOrgs.map((row) => {
     const prof = profileMap.get(row.id);
     const qrInfo = qrPreviewMap.get(row.id);
+    const sub = latestSubByOrg.get(row.id);
+    const lifecycle = computeOrgSubscriptionLifecycle(
+      row.created_at,
+      sub
+        ? {
+            status: sub.status,
+            trialEndsAt: sub.trial_ends_at,
+            currentPeriodEnd: sub.current_period_end,
+          }
+        : null,
+    );
     return {
       id: row.id,
       name: row.name,
@@ -159,6 +192,7 @@ async function OrganizationsBody() {
       city: prof?.city ?? null,
       sampleMenuPath: qrInfo?.path ?? null,
       qrDataUrl: qrInfo?.dataUrl ?? null,
+      lifecycle,
     };
   });
 
