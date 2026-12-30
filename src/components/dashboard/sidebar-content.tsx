@@ -103,8 +103,9 @@ export function SidebarContent({
                   <Link
                     key={item.href + item.label}
                     href={item.href}
+                    prefetch
                     onClick={onClose}
-                    className={`group flex items-center gap-2.5 rounded-xl px-3 font-medium transition-colors ${rowHeight} ${getItemClass(isActive)}`}
+                    className={`group flex items-center gap-2.5 rounded-xl px-3 font-medium transition-all active:scale-[0.985] ${rowHeight} ${getItemClass(isActive)}`}
                   >
                     <NavIcon name={item.icon} className={`h-4 w-4 shrink-0 ${getIconClass(isActive)}`} />
                     <span className="truncate">{item.label}</span>

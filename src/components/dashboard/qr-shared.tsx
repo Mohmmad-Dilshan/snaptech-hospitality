@@ -22,15 +22,16 @@ import {
 import { APP_CONFIG } from "@/config/app";
 import {
   buildPrintableCard,
+  downloadPlainQrLabelPng,
   downloadStandeePosterPng,
   printStandeeCards,
 } from "@/lib/qr/standee";
 import {
   DEFAULT_STANDEE_THEME,
   getStandeeTheme,
-  isStandeeThemeId,
+  isQrCardStyle,
   STANDEE_THEMES,
-  type StandeeThemeId,
+  type QrCardStyle,
 } from "@/lib/qr/themes";
 import { getWifiSecurityLabel, type WifiSecurityMode } from "@/lib/qr/wifi";
 import type { QrResourceType } from "@/modules/qr/service";
@@ -38,11 +39,11 @@ import type { QrResourceType } from "@/modules/qr/service";
 const THEME_STORAGE_KEY = "snaptech_qr_standee_theme";
 const THEME_CHANGE_EVENT = "snaptech-qr-theme-changed";
 
-function readStoredTheme(): StandeeThemeId {
+function readStoredTheme(): QrCardStyle {
   if (typeof window === "undefined") return DEFAULT_STANDEE_THEME;
   try {
     const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return isStandeeThemeId(raw) ? raw : DEFAULT_STANDEE_THEME;
+    return isQrCardStyle(raw) ? raw : DEFAULT_STANDEE_THEME;
   } catch {
     return DEFAULT_STANDEE_THEME;
   }
@@ -58,14 +59,14 @@ function subscribeTheme(onChange: () => void): () => void {
   };
 }
 
-export function useStandeeTheme(): [StandeeThemeId, (next: StandeeThemeId) => void] {
+export function useStandeeTheme(): [QrCardStyle, (next: QrCardStyle) => void] {
   const themeId = useSyncExternalStore(
     subscribeTheme,
     readStoredTheme,
     () => DEFAULT_STANDEE_THEME,
   );
 
-  const setTheme = (next: StandeeThemeId) => {
+  const setTheme = (next: QrCardStyle) => {
     if (typeof window === "undefined") return;
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, next);
@@ -82,15 +83,33 @@ export function QrThemePicker({
   value,
   onChange,
 }: Readonly<{
-  value: StandeeThemeId;
-  onChange: (next: StandeeThemeId) => void;
+  value: QrCardStyle;
+  onChange: (next: QrCardStyle) => void;
 }>) {
+  const isPlain = value === "plain";
   return (
     <div className="space-y-1.5">
       <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-        Standee Design
+        Card Design
       </p>
       <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => onChange("plain")}
+          aria-pressed={isPlain}
+          title="Pure white background — saves ink, best for stickers & Canva"
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition-all ${
+            isPlain
+              ? "border-primary bg-primary-soft text-primary ring-1 ring-primary/20"
+              : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
+          }`}
+        >
+          <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-slate-300 bg-white">
+            <span className="h-1.5 w-1.5 rounded-full bg-slate-900" />
+          </span>
+          <span>Plain (No Theme)</span>
+        </button>
+
         {STANDEE_THEMES.map((theme) => {
           const active = theme.id === value;
           return (
@@ -262,9 +281,41 @@ export function QrStandeeCard({
   showPicker?: boolean;
 }>) {
   const [themeId, setThemeId] = useStandeeTheme();
-  const theme = getStandeeTheme(themeId);
   const meta = getQrTypeMeta(artifact.resourceType);
   const isWifi = artifact.payloadKind === "wifi" && Boolean(artifact.wifiDetails);
+
+  if (themeId === "plain") {
+    return (
+      <div className={`mx-auto w-full max-w-[260px] shrink-0 space-y-3 ${className}`}>
+        <div className="rounded-[20px] border border-slate-200 bg-white px-4 py-5 text-center shadow-sm">
+          {businessName && (
+            <p className="truncate text-[11px] font-bold text-slate-500">
+              {businessName}
+            </p>
+          )}
+          <div className="mx-auto mt-2 inline-block rounded-xl bg-white p-1.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={artifact.pngDataUrl}
+              alt={`QR code for ${artifact.label}`}
+              className="h-36 w-36 object-contain"
+            />
+          </div>
+          <div className="mt-2 break-words text-base font-extrabold tracking-tight text-slate-900">
+            {artifact.label}
+          </div>
+          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            {isWifi && artifact.wifiDetails
+              ? `Network: ${artifact.wifiDetails.ssid}`
+              : meta.tagline}
+          </p>
+        </div>
+        {showPicker && <QrThemePicker value={themeId} onChange={setThemeId} />}
+      </div>
+    );
+  }
+
+  const theme = getStandeeTheme(themeId);
   const steps = isWifi ? ["Camera", "Scan", "Join"] : ["Camera", "Scan", "Order"];
 
   return (
@@ -529,11 +580,24 @@ export function QrActionButtons({
     setSavingPoster(true);
     setActionMsg(null);
     try {
-      await downloadStandeePosterPng(artifact, meta.tagline, businessName, themeId);
+      if (themeId === "plain") {
+        await downloadPlainQrLabelPng(artifact, businessName, true);
+      } else {
+        await downloadStandeePosterPng(artifact, meta.tagline, businessName, themeId);
+      }
     } catch {
       downloadQrPng(artifact.pngDataUrl, artifact.label);
     } finally {
       setSavingPoster(false);
+    }
+  };
+
+  const handleSavePlain = async () => {
+    setActionMsg(null);
+    try {
+      await downloadPlainQrLabelPng(artifact, businessName, true);
+    } catch {
+      downloadQrPng(artifact.pngDataUrl, artifact.label);
     }
   };
 
@@ -542,9 +606,10 @@ export function QrActionButtons({
     const opened = printStandeeCards(
       [buildPrintableCard(artifact, meta.tagline, businessName)],
       themeId,
+      { perPage: 1, showCutGuides: false, showVenueName: true },
     );
     if (!opened) {
-      setActionMsg("Allow pop-ups for this site to open the clean print sheet, or use Save Poster.");
+      setActionMsg("Allow pop-ups for this site to open the clean print sheet, or use Save Card.");
     }
   };
 
@@ -558,7 +623,7 @@ export function QrActionButtons({
           className="btn-primary !py-2 !text-xs disabled:opacity-60"
         >
           <Download className="h-3.5 w-3.5" />
-          <span>{savingPoster ? "Saving..." : "Save Poster"}</span>
+          <span>{savingPoster ? "Saving..." : themeId === "plain" ? "Save Plain Card" : "Save Poster"}</span>
         </button>
         <button
           type="button"
@@ -570,11 +635,19 @@ export function QrActionButtons({
         </button>
         <button
           type="button"
+          onClick={() => void handleSavePlain()}
+          className="btn-secondary !py-2 !text-xs"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>Plain Label</span>
+        </button>
+        <button
+          type="button"
           onClick={() => downloadQrPng(artifact.pngDataUrl, artifact.label)}
           className="btn-secondary !py-2 !text-xs"
         >
           <Download className="h-3.5 w-3.5" />
-          <span>Raw PNG</span>
+          <span>QR Only PNG</span>
         </button>
         <button
           type="button"
