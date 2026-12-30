@@ -77,9 +77,13 @@ export function LoyaltyProgressCard({
 
   let subtitle = `Complete ${config.targetOrders} orders & get ${config.rewardLabel} free`;
   if (progress) {
-    subtitle = progress.unlocked
-      ? `You have ${progress.orderCount} orders here! Show this screen at the counter to claim.`
-      : `${progress.orderCount} / ${progress.targetOrders} orders done · ${progress.remainingOrders} more to unlock`;
+    if (progress.unlocked) {
+      subtitle = `${progress.availableRewards}× ready to claim! Show this screen at the counter.`;
+    } else if (progress.redeemedCount > 0) {
+      subtitle = `${progress.redeemedCount} reward${progress.redeemedCount === 1 ? "" : "s"} claimed · ${progress.remainingOrders} more orders for next`;
+    } else {
+      subtitle = `${progress.orderCount} / ${progress.targetOrders} orders done · ${progress.remainingOrders} more to unlock`;
+    }
   }
 
   return (
@@ -122,7 +126,7 @@ export function LoyaltyProgressCard({
                 : "bg-surface text-primary border border-primary/20"
             }`}
           >
-            {progress.orderCount}/{progress.targetOrders}
+            {progress.orderCount}/{(progress.redeemedCount + 1) * progress.targetOrders}
           </span>
         )}
       </div>

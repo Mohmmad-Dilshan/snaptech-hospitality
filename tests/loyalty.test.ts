@@ -34,9 +34,25 @@ describe("loyalty & Instagram bio menu mode helpers", () => {
     assert.equal(unlocked.remainingOrders, 0);
     assert.equal(unlocked.progressPercent, 100);
     assert.equal(unlocked.rewardsEarned, 1);
+    assert.equal(unlocked.availableRewards, 1);
+    assert.equal(unlocked.redeemedCount, 0);
 
-    const double = computeLoyaltyProgress(100, 50, "1 Free Coffee");
+    const redeemed = computeLoyaltyProgress(52, 50, "1 Free Coffee", 1);
+    assert.equal(redeemed.unlocked, false);
+    assert.equal(redeemed.rewardsEarned, 1);
+    assert.equal(redeemed.redeemedCount, 1);
+    assert.equal(redeemed.availableRewards, 0);
+    assert.equal(redeemed.remainingOrders, 48);
+    assert.equal(redeemed.progressPercent, 4);
+
+    const clamped = computeLoyaltyProgress(52, 50, "1 Free Coffee", 5);
+    assert.equal(clamped.redeemedCount, 1);
+    assert.equal(clamped.availableRewards, 0);
+
+    const double = computeLoyaltyProgress(100, 50, "1 Free Coffee", 1);
     assert.equal(double.rewardsEarned, 2);
+    assert.equal(double.availableRewards, 1);
+    assert.equal(double.unlocked, true);
   });
 
   it("merges orders for the same customer across +91 / plain phone formats", () => {

@@ -8,6 +8,7 @@ import {
   MapPin,
   Phone,
   Printer,
+  ShoppingBag,
   User,
   UtensilsCrossed,
   Wallet,
@@ -190,12 +191,27 @@ export function OrderTicketCard({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              {tableLabel && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-0.5 text-xs font-extrabold text-white shadow-2xs">
-                  <MapPin className="h-3 w-3 shrink-0" />
-                  {tableLabel}
-                </span>
-              )}
+              {tableLabel && (() => {
+                const isTakeaway =
+                  order.orderSource === "online" ||
+                  tableLabel.toUpperCase().startsWith("TAKEAWAY");
+                return (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-0.5 text-xs font-extrabold shadow-2xs ${
+                      isTakeaway
+                        ? "bg-amber-600 text-white"
+                        : "bg-primary text-white"
+                    }`}
+                  >
+                    {isTakeaway ? (
+                      <ShoppingBag className="h-3 w-3 shrink-0" />
+                    ) : (
+                      <MapPin className="h-3 w-3 shrink-0" />
+                    )}
+                    {tableLabel}
+                  </span>
+                );
+              })()}
               <button
                 type="button"
                 onClick={() => void copyOrderNo()}
