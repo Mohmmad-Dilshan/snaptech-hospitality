@@ -39,6 +39,10 @@ import {
   addTrackedOrderNumber,
   parseStoredOrderNumbers,
 } from "@/modules/orders/tracked-orders";
+import {
+  findWaterBottleMenuItem,
+  type WaterServiceConfig,
+} from "@/modules/orders/water-service";
 
 export interface PublicMenuItem {
   id: string;
@@ -66,6 +70,7 @@ interface CustomerMenuCartProps {
   readonly onlinePaymentsEnabled?: boolean;
   readonly orderingMode?: "dine_in" | "takeaway" | "view_only";
   readonly loyaltyConfig?: LoyaltyConfig;
+  readonly waterConfig?: WaterServiceConfig;
   readonly tablePinRequired?: boolean;
 }
 
@@ -315,10 +320,15 @@ export function CustomerMenuCart({
   onlinePaymentsEnabled = false,
   orderingMode = "dine_in",
   loyaltyConfig,
+  waterConfig,
   tablePinRequired = false,
 }: CustomerMenuCartProps) {
   const isViewOnly = orderingMode === "view_only";
   const isTakeaway = orderingMode === "takeaway";
+  const matchedBottleItem = useMemo(
+    () => findWaterBottleMenuItem(items),
+    [items],
+  );
   const needPin = Boolean(tablePinRequired && !isViewOnly && !isTakeaway);
   const [lang, setLang] = useState<CustomerLang>("en");
   const copy = CUSTOMER_COPY[lang];
@@ -745,7 +755,19 @@ export function CustomerMenuCart({
   return (
     <div className="space-y-4 pb-32">
       {/* Optional quick service bar */}
-      {showQuickService && <QuickServiceBar token={token} lang={lang} />}
+      {showQuickService && (
+        <QuickServiceBar
+          token={token}
+          lang={lang}
+          waterConfig={waterConfig}
+          matchedBottleItem={matchedBottleItem}
+          onAddBottleToCart={
+            isViewOnly
+              ? undefined
+              : (itemId, qty) => changeQty(itemId, qty)
+          }
+        />
+      )}
 
       {/* Instagram bio / takeaway mode notice */}
       <OrderingModeNotice mode={orderingMode} />

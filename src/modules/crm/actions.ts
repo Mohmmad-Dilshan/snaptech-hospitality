@@ -182,3 +182,63 @@ export async function redeemLoyaltyRewardAction(input: {
     message: `Marked "${rewardLabel}" redeemed for ${parsed.data.guestName?.trim() || phoneKey}.`,
   };
 }
+
+const waterServiceSchema = z.object({
+  mode: z.enum(["free_only", "both", "paid_only"]),
+  bottleLabel: z.string().trim().min(2).max(50),
+  bottlePriceRupees: z.coerce.number().min(0).max(1000),
+});
+
+export async function saveWaterServiceSettingsAction(input: {
+  mode: "free_only" | "both" | "paid_only";
+  bottleLabel: string;
+  bottlePriceRupees: number;
+}): Promise<LoyaltyActionResult> {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx?.organizationId) {
+    return { ok: false, message: "Workspace not found." };
+  }
+  if (
+    ctx.roleKey !== "owner" &&
+    ctx.roleKey !== "admin" &&
+    ctx.roleKey !== "manager"
+  ) {
+    return {
+      ok: false,
+      message: "Only an Owner, Admin, or Manager can update water settings.",
+    };
+  }
+
+  const parsed = waterServiceSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid water settings.",
+    };
+  }
+
+  const bottlePriceMinorUnits = Math.round(parsed.data.bottlePriceRupees * 100);
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.from("business_profiles").upsert(
+    {
+      organization_id: ctx.organizationId,
+      water_service_mode: parsed.data.mode,
+      water_bottle_label: parsed.data.bottleLabel,
+      water_bottle_price_minor_units: bottlePriceMinorUnits,
+    },
+    { onConflict: "organization_id" },
+  );
+
+  if (error) {
+    return {
+      ok: false,
+      message:
+        "Run migration 0019_water_service_settings.sql in Supabase SQL Editor first to save these settings.",
+    };
+  }
+
+  revalidatePath("/dashboard/settings");
+  revalidatePath("/dashboard/orders");
+  revalidatePath("/customer");
+  return { ok: true, message: "Water service settings saved." };
+}

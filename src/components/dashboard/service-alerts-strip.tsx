@@ -79,6 +79,11 @@ export function ServiceAlertsStrip({
                 <div className="min-w-0">
                   <p className="truncate text-xs font-bold text-foreground">{alert.sourceLabel}</p>
                   <p className="truncate text-[11px] font-medium text-muted">{meta.label}</p>
+                  {alert.note && (
+                    <p className="truncate text-[11px] font-semibold text-sky-700">
+                      {alert.note}
+                    </p>
+                  )}
                 </div>
               </div>
               <button
