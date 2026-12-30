@@ -8,6 +8,7 @@ import {
   Loader2,
   Minus,
   PackagePlus,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -23,6 +24,7 @@ import {
   createMenuItemAction,
   deleteMenuItemAction,
   toggleMenuItemAvailabilityAction,
+  updateMenuItemAction,
 } from "@/modules/menu/actions";
 import {
   COMBO_BADGE_LABEL,
@@ -42,11 +44,13 @@ function ComboCard({
   item,
   busy,
   onToggle,
+  onEdit,
   onDelete,
 }: Readonly<{
   item: LiveMenuItemRow;
   busy: boolean;
   onToggle: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }>) {
   const discount = computeDiscountInfo(
@@ -100,31 +104,248 @@ function ComboCard({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 pt-2.5 sm:border-t-0 sm:pt-0">
+      {/* Balanced single-line footer: Live left, Edit + Delete grouped right */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-t border-border/70 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
         <button
           type="button"
           disabled={busy}
           onClick={onToggle}
           className={`h-8 rounded-xl border px-3 text-[11px] font-bold transition-colors disabled:opacity-50 ${
             item.isAvailable
-              ? "border-success/25 bg-success/10 text-success"
-              : "border-border bg-surface-subtle text-muted"
+              ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
+              : "border-border bg-surface-subtle text-muted hover:text-foreground"
           }`}
         >
           {item.isAvailable ? "Live" : "Sold Out"}
         </button>
 
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onDelete}
-          aria-label={`Delete combo ${item.name}`}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border bg-surface text-muted hover:border-danger/30 hover:text-danger disabled:opacity-50"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onEdit}
+            aria-label={`Edit combo ${item.name}`}
+            className="inline-flex h-8 items-center gap-1 rounded-xl border border-border bg-surface px-2.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-50"
+          >
+            <Pencil className="h-3 w-3" />
+            <span>Edit</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onDelete}
+            aria-label={`Delete combo ${item.name}`}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border bg-surface text-muted transition-colors hover:border-danger/30 hover:text-danger disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
     </article>
+  );
+}
+
+function EditComboModal({
+  combo,
+  onClose,
+  onSaved,
+}: Readonly<{
+  combo: LiveMenuItemRow | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}>) {
+  const [name, setName] = useState(combo?.name ?? "");
+  const [price, setPrice] = useState(
+    combo ? String(combo.basePriceMinorUnits / 100) : "",
+  );
+  const [mrp, setMrp] = useState(
+    combo?.compareAtPriceMinorUnits != null
+      ? String(combo.compareAtPriceMinorUnits / 100)
+      : "",
+  );
+  const [category, setCategory] = useState(combo?.categoryName ?? DEFAULT_COMBO_CATEGORY);
+  const [description, setDescription] = useState(combo?.description ?? "");
+  const [dietaryType, setDietaryType] = useState(combo?.dietaryType ?? "veg");
+  const [imageUrl, setImageUrl] = useState(combo?.imageUrl ?? "");
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  if (!combo) return null;
+
+  const pricePaise = Math.round((Number(price) || 0) * 100);
+  const mrpPaise = Math.round((Number(mrp) || 0) * 100);
+  const discount = computeDiscountInfo(pricePaise, mrpPaise || null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (!name.trim()) {
+      setErrorMsg("Please enter a combo name.");
+      return;
+    }
+    if (!price.trim() || Number(price) <= 0) {
+      setErrorMsg("Please enter a valid combo price.");
+      return;
+    }
+
+    const fd = new FormData();
+    fd.set("name", name.trim());
+    fd.set("categoryName", category.trim() || DEFAULT_COMBO_CATEGORY);
+    fd.set("priceRupees", price.trim());
+    if (mrpPaise > pricePaise) {
+      fd.set("compareAtPriceRupees", String(mrpPaise / 100));
+    }
+    fd.set("dietaryType", dietaryType);
+    fd.set("description", description.trim());
+    if (imageUrl.trim()) fd.set("imageUrl", imageUrl.trim());
+    fd.set("gstPercent", String(combo.taxRateBasisPoints / 100));
+    fd.set("prepTimeMinutes", String(combo.prepTimeMinutes));
+    fd.set("badgeLabel", combo.badgeLabel || COMBO_BADGE_LABEL);
+    fd.set("isFeatured", combo.isFeatured ? "true" : "false");
+
+    setSaving(true);
+    const res = await updateMenuItemAction(combo.id, fd);
+    setSaving(false);
+    if (!res.ok) {
+      setErrorMsg(res.message);
+      return;
+    }
+    onSaved(res.message);
+  };
+
+  return (
+    <AppModal
+      open
+      title="Edit Combo Offer"
+      subtitle={combo.name}
+      onClose={onClose}
+      maxWidth="lg"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+        {errorMsg && (
+          <p
+            role="alert"
+            className="rounded-xl border border-danger/25 bg-danger/10 px-3.5 py-2 text-xs font-semibold text-danger"
+          >
+            {errorMsg}
+          </p>
+        )}
+
+        <label className="block space-y-1 text-[11px] font-semibold text-muted">
+          <span>Combo Offer Name *</span>
+          <input
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={100}
+            className="input-field !py-2 !text-xs text-foreground"
+          />
+        </label>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>Combo Price (₹) *</span>
+            <input
+              required
+              type="number"
+              min="1"
+              step="1"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              className="input-field !py-2 !text-xs font-bold tabular-nums text-foreground"
+            />
+          </label>
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>Regular / Cut Price (₹)</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value={mrp}
+              onChange={(e) => setMrp(e.target.value)}
+              placeholder="Optional"
+              className="input-field !py-2 !text-xs tabular-nums text-foreground"
+            />
+          </label>
+        </div>
+
+        {discount.hasDiscount && (
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1 text-xs font-bold text-success">
+            <Check className="h-3.5 w-3.5" />
+            <span>
+              Customers save {formatShort(discount.savingsMinorUnits)} ({discount.discountPercent}% OFF)
+            </span>
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>Category</span>
+            <input
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              maxLength={60}
+              className="input-field !py-2 !text-xs text-foreground"
+            />
+          </label>
+          <label className="block space-y-1 text-[11px] font-semibold text-muted">
+            <span>Dietary Type</span>
+            <select
+              value={dietaryType}
+              onChange={(e) => setDietaryType(e.target.value)}
+              className="input-field !py-2 !text-xs text-foreground"
+            >
+              <option value="veg">Veg</option>
+              <option value="non_veg">Non-Veg</option>
+              <option value="egg">Egg</option>
+              <option value="vegan">Vegan</option>
+            </select>
+          </label>
+        </div>
+
+        <label className="block space-y-1 text-[11px] font-semibold text-muted">
+          <span>Included Items / Description</span>
+          <textarea
+            rows={2}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            maxLength={300}
+            className="input-field !py-2 !text-xs text-foreground"
+          />
+        </label>
+
+        <DishPhotoUploader
+          initialUrl={imageUrl}
+          onUrlChange={setImageUrl}
+          onBusyChange={setUploadBusy}
+          fieldName="editComboImageUrl"
+          inputId={`edit-combo-photo-${combo.id}`}
+          label="Combo Photo"
+          hint="Square or landscape photo looks best on QR menu."
+        />
+
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3.5">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onClose}
+            className="btn-secondary !h-9 !px-4 !text-xs"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving || uploadBusy}
+            className="btn-primary !h-9 !px-5 !text-xs disabled:opacity-60"
+          >
+            {(saving || uploadBusy) && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>{uploadBusy ? "Uploading..." : "Save Changes"}</span>
+          </button>
+        </div>
+      </form>
+    </AppModal>
   );
 }
 
@@ -137,6 +358,7 @@ export function MenuComboManager({
   const [pending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [editingCombo, setEditingCombo] = useState<LiveMenuItemRow | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<LiveMenuItemRow | null>(null);
 
   const combos = useMemo(() => items.filter(isComboMenuItem), [items]);
@@ -344,6 +566,10 @@ export function MenuComboManager({
               item={item}
               busy={pending && busyId === item.id}
               onToggle={() => handleToggle(item)}
+              onEdit={() => {
+                setFeedback(null);
+                setEditingCombo(item);
+              }}
               onDelete={() => setDeleteTarget(item)}
             />
           ))}
@@ -579,6 +805,17 @@ export function MenuComboManager({
           </div>
         </form>
       </AppModal>
+
+      <EditComboModal
+        key={editingCombo?.id ?? "closed"}
+        combo={editingCombo}
+        onClose={() => setEditingCombo(null)}
+        onSaved={(message) => {
+          setEditingCombo(null);
+          setFeedback({ ok: true, text: message });
+          router.refresh();
+        }}
+      />
 
       <ConfirmDeleteModal
         open={Boolean(deleteTarget)}
