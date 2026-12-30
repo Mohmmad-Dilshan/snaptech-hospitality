@@ -6,7 +6,7 @@ import { getPlatformFeatureFlags } from "@/modules/features/flags";
 import { getEffectivePlansWithStatus } from "@/modules/subscriptions/plans";
 
 async function AdminPlansBody() {
-  const [{ plans, migrationReady }, flags] = await Promise.all([
+  const [{ plans, migrationReady, cyclesReady }, flags] = await Promise.all([
     getEffectivePlansWithStatus(),
     getPlatformFeatureFlags(),
   ]);
@@ -15,6 +15,7 @@ async function AdminPlansBody() {
     <PlansManagerView
       initialPlans={plans}
       migrationReady={migrationReady}
+      cyclesReady={cyclesReady}
       initialEnforceLimits={flags.enforce_plan_limits}
     />
   );

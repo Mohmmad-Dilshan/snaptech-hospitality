@@ -240,6 +240,7 @@ export async function createMenuItemAction(
 
   revalidatePath("/dashboard/menu");
   revalidatePath("/dashboard");
+  revalidatePath("/customer");
   return { ok: true, message: `"${data.name}" added to your live menu.` };
 }
 

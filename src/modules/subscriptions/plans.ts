@@ -20,13 +20,30 @@ export {
 export async function getEffectivePlansWithStatus(): Promise<{
   plans: ManagedPlanDefinition[];
   migrationReady: boolean;
+  cyclesReady: boolean;
 }> {
   if (!isSupabaseConfigured()) {
-    return { plans: getDefaultManagedPlans(), migrationReady: false };
+    return { plans: getDefaultManagedPlans(), migrationReady: false, cyclesReady: false };
   }
 
   try {
     const admin = createSupabaseAdminClient();
+    const full = await admin
+      .from("subscription_plans")
+      .select(
+        "code, name, price_minor_units, trial_days, price_3m_minor_units, price_6m_minor_units, price_12m_minor_units, max_outlets, max_staff, max_qr_codes, is_active, modules",
+      )
+      .in("code", [...VALID_PLAN_CODES]);
+
+    if (!full.error) {
+      return {
+        plans: mergePlanRowsWithDefaults(full.data as RawPlanRow[]),
+        migrationReady: true,
+        cyclesReady: true,
+      };
+    }
+
+    // Fallback when migration 0015 hasn't run yet (0014 exists)
     const res = await admin
       .from("subscription_plans")
       .select(
@@ -40,20 +57,22 @@ export async function getEffectivePlansWithStatus(): Promise<{
         .select("code, name, price_minor_units, max_outlets, max_staff, max_qr_codes, is_active")
         .in("code", [...VALID_PLAN_CODES]);
       if (basic.error) {
-        return { plans: getDefaultManagedPlans(), migrationReady: false };
+        return { plans: getDefaultManagedPlans(), migrationReady: false, cyclesReady: false };
       }
       return {
         plans: mergePlanRowsWithDefaults(basic.data as RawPlanRow[]),
         migrationReady: false,
+        cyclesReady: false,
       };
     }
 
     return {
       plans: mergePlanRowsWithDefaults(res.data as RawPlanRow[]),
       migrationReady: true,
+      cyclesReady: false,
     };
   } catch {
-    return { plans: getDefaultManagedPlans(), migrationReady: false };
+    return { plans: getDefaultManagedPlans(), migrationReady: false, cyclesReady: false };
   }
 }
 
