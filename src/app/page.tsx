@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  ChefHat,
   KeyRound,
   LayoutDashboard,
   Lock,
@@ -25,7 +26,7 @@ const THREE_PORTALS = [
     href: "/dashboard",
     cta: "Open workspace",
     description:
-      "Clean light workspace for owners & staff to manage menus, dining tables, QR codes, live orders, KDS tickets, and analytics.",
+      "Clean light workspace for owners & staff to manage menus, combos, dining tables, QR codes, live orders, billing, and analytics.",
     tone: "bg-primary-soft text-primary",
   },
   {
@@ -34,17 +35,17 @@ const THREE_PORTALS = [
     href: "/customer",
     cta: "Preview guest view",
     description:
-      "Frictionless mobile-first menu with category chips, veg/non-veg indicators, instant cart stepper, and direct kitchen ordering.",
+      "Frictionless mobile-first menu with category chips, veg/non-veg indicators, instant cart stepper, multi-order tracking, and zero login.",
     tone: "bg-amber-50 text-amber-800",
   },
   {
-    icon: ShieldCheck,
-    label: "Master Admin Console",
-    href: "/admin",
-    cta: "Admin sign in",
+    icon: ChefHat,
+    label: "Kitchen Display (KDS)",
+    href: "/dashboard/kitchen",
+    cta: "Open kitchen view",
     description:
-      "Dedicated obsidian control tower for platform administrators with tenant management, immutable audit logs, and TOTP 2FA.",
-    tone: "bg-admin-bg text-amber-300",
+      "High-contrast live ticket board with sound alerts and one-tap prep progression — zero pricing clutter for chefs and kitchen staff.",
+    tone: "bg-emerald-50 text-emerald-700",
   },
 ];
 
@@ -284,7 +285,6 @@ export default function HomePage() {
               <li><Link href="/login" className="hover:text-foreground">Business Sign In</Link></li>
               <li><Link href="/register" className="hover:text-foreground">Start Free Trial</Link></li>
               <li><Link href="/onboarding" prefetch={false} className="hover:text-foreground">Setup Wizard</Link></li>
-              <li><Link href="/admin" prefetch={false} className="hover:text-foreground">Master Admin</Link></li>
             </ul>
           </div>
         </div>
