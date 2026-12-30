@@ -37,6 +37,35 @@ type RawCustomerMenuRow = {
     | null;
 };
 
+function resolveOrderAndLoyalty(
+  resourceType: string,
+  row: {
+    main_menu_order_mode?: string | null;
+    loyalty_enabled?: boolean | null;
+    loyalty_target_orders?: number | null;
+    loyalty_reward_label?: string | null;
+  } | null,
+): {
+  orderingMode: "dine_in" | "takeaway" | "view_only";
+  loyaltyConfig: LoyaltyConfig;
+} {
+  const orderingMode =
+    resourceType === "menu"
+      ? resolveMainMenuOrderMode(row?.main_menu_order_mode)
+      : "dine_in";
+  return {
+    orderingMode,
+    loyaltyConfig: {
+      enabled: Boolean(row?.loyalty_enabled),
+      targetOrders: Number(
+        row?.loyalty_target_orders ?? DEFAULT_LOYALTY_CONFIG.targetOrders,
+      ),
+      rewardLabel:
+        row?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
+    },
+  };
+}
+
 async function CustomerQrContent({
   searchParams,
 }: Readonly<{
@@ -211,21 +240,10 @@ async function CustomerQrContent({
   );
 
   const loyaltyRow = loyaltyRes.error ? null : loyaltyRes.data;
-  const isMainMenuLink = qr.resource_type === "menu";
-  const mainMenuMode = loyaltyRow
-    ? resolveMainMenuOrderMode(loyaltyRow.main_menu_order_mode)
-    : "view_only";
-  const orderingMode: "dine_in" | "takeaway" | "view_only" = isMainMenuLink
-    ? mainMenuMode
-    : "dine_in";
-  const loyaltyConfig: LoyaltyConfig = {
-    enabled: Boolean(loyaltyRow?.loyalty_enabled),
-    targetOrders: Number(
-      loyaltyRow?.loyalty_target_orders ?? DEFAULT_LOYALTY_CONFIG.targetOrders,
-    ),
-    rewardLabel:
-      loyaltyRow?.loyalty_reward_label?.trim() || DEFAULT_LOYALTY_CONFIG.rewardLabel,
-  };
+  const { orderingMode, loyaltyConfig } = resolveOrderAndLoyalty(
+    qr.resource_type,
+    loyaltyRow,
+  );
 
   const branding = brandingRes.error ? null : brandingRes.data;
   const bannerUrl = branding?.banner_url

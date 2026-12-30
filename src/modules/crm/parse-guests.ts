@@ -47,14 +47,18 @@ export function parseGuestFromNotes(notes: string | null): {
   const beforeDash = remainder.split("—")[0]?.trim() ?? "";
   if (!beforeDash) return { source, name: null, phone: null };
 
-  // Also support legacy "Guest: Name (9876543210)" format
-  const legacyMatch = /^Guest:\s*([^(]+?)\s*\(([^)]+)\)/i.exec(beforeDash);
-  if (legacyMatch) {
-    return {
-      source,
-      name: legacyMatch[1].trim() || null,
-      phone: legacyMatch[2].trim() || null,
-    };
+  // Also support legacy "Guest: Name (9876543210)" format without regex backtracking
+  if (beforeDash.toLowerCase().startsWith("guest:")) {
+    const body = beforeDash.slice(6).trim();
+    const openIdx = body.indexOf("(");
+    const closeIdx = openIdx >= 0 ? body.indexOf(")", openIdx + 1) : -1;
+    if (openIdx >= 0 && closeIdx > openIdx) {
+      return {
+        source,
+        name: body.slice(0, openIdx).trim() || null,
+        phone: body.slice(openIdx + 1, closeIdx).trim() || null,
+      };
+    }
   }
 
   const segments = beforeDash.split("·").map((s) => s.trim()).filter(Boolean);

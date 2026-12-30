@@ -247,6 +247,22 @@ function ActiveOrdersBanner({
   );
 }
 
+function getContactPlaceholders(
+  isTakeaway: boolean,
+  copy: (typeof CUSTOMER_COPY)[CustomerLang],
+) {
+  if (isTakeaway) {
+    return {
+      namePlaceholder: "Your name (required) *",
+      phonePlaceholder: "10-digit mobile (required) *",
+    };
+  }
+  return {
+    namePlaceholder: copy.namePlaceholder,
+    phonePlaceholder: copy.phonePlaceholder,
+  };
+}
+
 export function CustomerMenuCart({
   token,
   items,
@@ -260,6 +276,7 @@ export function CustomerMenuCart({
   const isTakeaway = orderingMode === "takeaway";
   const [lang, setLang] = useState<CustomerLang>("en");
   const copy = CUSTOMER_COPY[lang];
+  const { namePlaceholder, phonePlaceholder } = getContactPlaceholders(isTakeaway, copy);
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -1104,7 +1121,7 @@ export function CustomerMenuCart({
               <input
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder={isTakeaway ? "Your name (required) *" : copy.namePlaceholder}
+                placeholder={namePlaceholder}
                 required={isTakeaway}
                 maxLength={80}
                 className="input-field !text-xs"
@@ -1112,7 +1129,7 @@ export function CustomerMenuCart({
               <input
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder={isTakeaway ? "10-digit mobile (required) *" : copy.phonePlaceholder}
+                placeholder={phonePlaceholder}
                 required={isTakeaway}
                 type="tel"
                 maxLength={20}

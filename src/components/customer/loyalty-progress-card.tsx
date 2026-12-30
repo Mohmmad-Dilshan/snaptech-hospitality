@@ -75,6 +75,13 @@ export function LoyaltyProgressCard({
 
   if (!config.enabled) return null;
 
+  let subtitle = `Complete ${config.targetOrders} orders & get ${config.rewardLabel} free`;
+  if (progress) {
+    subtitle = progress.unlocked
+      ? `You have ${progress.orderCount} orders here! Show this screen at the counter to claim.`
+      : `${progress.orderCount} / ${progress.targetOrders} orders done · ${progress.remainingOrders} more to unlock`;
+  }
+
   return (
     <section
       className={`rounded-2xl border p-4 space-y-2.5 ${
@@ -104,13 +111,7 @@ export function LoyaltyProgressCard({
                 ? `${config.rewardLabel} Unlocked!`
                 : `Free Reward: ${config.rewardLabel}`}
             </p>
-            <p className="text-[11px] text-muted">
-              {progress
-                ? progress.unlocked
-                  ? `You have ${progress.orderCount} orders here! Show this screen at the counter to claim.`
-                  : `${progress.orderCount} / ${progress.targetOrders} orders done · ${progress.remainingOrders} more to unlock`
-                : `Complete ${config.targetOrders} orders & get ${config.rewardLabel} free`}
-            </p>
+            <p className="text-[11px] text-muted">{subtitle}</p>
           </div>
         </div>
         {progress && (
