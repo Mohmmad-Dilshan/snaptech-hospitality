@@ -22,10 +22,10 @@ import {
   type QrArtifactView,
 } from "@/components/dashboard/qr-shared";
 import {
-  buildPrintableCard,
-  printStandeeCards,
-  type PrintableQrCard,
-} from "@/lib/qr/standee";
+  QrPrintSheetModal,
+  getCachedQrArtifact,
+  setCachedQrArtifact,
+} from "@/components/dashboard/qr-print-sheet-modal";
 import { WIFI_SECURITY_MODES, type WifiSecurityMode } from "@/lib/qr/wifi";
 import {
   deleteQrAction,
@@ -63,8 +63,8 @@ export function SavedQrTable({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftLabel, setDraftLabel] = useState("");
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
-  const [themeId] = useStandeeTheme();
-  const [printingSheet, setPrintingSheet] = useState(false);
+  const [themeId, setThemeId] = useStandeeTheme();
+  const [printModalOpen, setPrintModalOpen] = useState(false);
   const [updating, startTransition] = useTransition();
 
   // QR Viewer Modal State
@@ -81,11 +81,16 @@ export function SavedQrTable({
   const [regenSecurity, setRegenSecurity] = useState<WifiSecurityMode>("WPA");
   const [regenPassword, setRegenPassword] = useState("");
 
+  const activeRows = useMemo(
+    () => rows.filter((r) => r.status === "active"),
+    [rows],
+  );
+
   const counts = useMemo(() => {
-    const active = rows.filter((r) => r.status === "active").length;
+    const active = activeRows.length;
     const revoked = rows.length - active;
     return { all: rows.length, active, revoked };
-  }, [rows]);
+  }, [rows.length, activeRows.length]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -110,68 +115,8 @@ export function SavedQrTable({
     });
   };
 
-  const handlePrintActiveSheet = async () => {
-    const activeRows = filtered.filter((r) => r.status === "active");
-    if (activeRows.length === 0) {
-      setFeedback({ ok: false, text: "No active QR codes in this view to print." });
-      return;
-    }
-
-    setPrintingSheet(true);
-    setFeedback(null);
-    try {
-      const results = await Promise.all(
-        activeRows.map(async (row) => {
-          const res = await fetch(`/api/qr/${row.id}`, { cache: "no-store" });
-          const data = (await res.json()) as {
-            missingToken?: boolean;
-            qr?: QrArtifactView;
-          };
-          if (!res.ok || data.missingToken || !data.qr) return null;
-          const meta = getQrTypeMeta(data.qr.resourceType);
-          return buildPrintableCard(data.qr, meta.tagline, businessName);
-        }),
-      );
-
-      const printable: PrintableQrCard[] = results.filter(
-        (card): card is PrintableQrCard => card !== null,
-      );
-      const skipped = activeRows.length - printable.length;
-
-      if (printable.length === 0) {
-        setFeedback({
-          ok: false,
-          text: "No saved QR tokens found yet — open a QR card and tap Regenerate once.",
-        });
-        return;
-      }
-
-      const opened = printStandeeCards(printable, themeId);
-      if (!opened) {
-        setFeedback({
-          ok: false,
-          text: "Pop-up blocked — allow pop-ups in your browser to open the A4 print sheet.",
-        });
-        return;
-      }
-
-      setFeedback({
-        ok: true,
-        text:
-          skipped > 0
-            ? `Opened A4 print sheet with ${printable.length} cards (${skipped} older QR skipped — regenerate to include).`
-            : `Opened A4 print sheet with ${printable.length} ready-to-cut QR cards.`,
-      });
-    } catch {
-      setFeedback({ ok: false, text: "Could not prepare print sheet. Try again." });
-    } finally {
-      setPrintingSheet(false);
-    }
-  };
-
   const openQrViewer = async (row: SavedQrRow) => {
     setModalRow(row);
-    setViewedQr(null);
     setModalError(null);
     setMissingToken(false);
     setMigrationPending(false);
@@ -179,6 +124,15 @@ export function SavedQrTable({
     setRegenSsid("");
     setRegenPassword("");
     setRegenSecurity("WPA");
+
+    const cached = getCachedQrArtifact(row.id);
+    if (cached) {
+      setViewedQr(cached);
+      setLoadingModal(false);
+      return;
+    }
+
+    setViewedQr(null);
     setLoadingModal(true);
 
     try {
@@ -194,7 +148,9 @@ export function SavedQrTable({
         if (row.resourceType === "wifi") setShowWifiRegen(true);
         return;
       }
-      setViewedQr(data.qr as QrArtifactView);
+      const nextQr = data.qr as QrArtifactView;
+      setCachedQrArtifact(row.id, nextQr);
+      setViewedQr(nextQr);
     } catch {
       setModalError("Network error while loading QR code.");
     } finally {
@@ -251,7 +207,9 @@ export function SavedQrTable({
       setMissingToken(false);
       setMigrationPending(false);
       setShowWifiRegen(false);
-      setViewedQr(data.qr as QrArtifactView);
+      const freshQr = data.qr as QrArtifactView;
+      setCachedQrArtifact(row.id, freshQr);
+      setViewedQr(freshQr);
       setFeedback({ ok: true, text: `Fresh QR generated for "${row.label}".` });
       router.refresh();
     } catch {
@@ -334,16 +292,12 @@ export function SavedQrTable({
             </div>
             <button
               type="button"
-              disabled={printingSheet || counts.active === 0}
-              onClick={() => void handlePrintActiveSheet()}
-              className="btn-secondary !h-9 shrink-0 !px-3 !text-xs disabled:opacity-50"
+              disabled={counts.active === 0}
+              onClick={() => setPrintModalOpen(true)}
+              className="btn-primary !h-9 shrink-0 !px-3.5 !text-xs disabled:opacity-50"
             >
-              {printingSheet ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Printer className="h-3.5 w-3.5" />
-              )}
-              <span>{printingSheet ? "Preparing..." : "Print Sheet"}</span>
+              <Printer className="h-3.5 w-3.5" />
+              <span>Print Sheet</span>
             </button>
           </div>
         </div>
@@ -621,6 +575,18 @@ export function SavedQrTable({
             )}
           </div>
         </dialog>
+      )}
+
+      {printModalOpen && (
+        <QrPrintSheetModal
+          open
+          activeRows={activeRows}
+          businessName={businessName}
+          initialStyle={themeId}
+          onStyleChange={setThemeId}
+          onClose={() => setPrintModalOpen(false)}
+          onDone={(msg) => setFeedback(msg)}
+        />
       )}
     </div>
   );

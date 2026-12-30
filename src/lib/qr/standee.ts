@@ -1,8 +1,17 @@
 import { APP_CONFIG } from "@/config/app";
 import type { QrArtifactView } from "@/components/dashboard/qr-shared";
 import {
+  DEFAULT_QR_PER_PAGE,
+  chunkPrintableCards,
+  expandCardCopies,
+  getQrPrintLayout,
+  type QrPerPage,
+  type QrPrintLayoutSpec,
+} from "@/lib/qr/print-layouts";
+import {
   DEFAULT_STANDEE_THEME,
   getStandeeTheme,
+  type QrCardStyle,
   type StandeeTheme,
   type StandeeThemeId,
 } from "@/lib/qr/themes";
@@ -365,6 +374,70 @@ export async function downloadStandeePosterPng(
   link.click();
 }
 
+/**
+ * Generates a crisp, ink-saving plain white QR label PNG (zero theme/gradients)
+ * with bold label underneath — ideal for stickers, thermal printers & Canva.
+ */
+export async function downloadPlainQrLabelPng(
+  artifact: QrArtifactView,
+  businessName?: string | null,
+  showVenueName = true,
+): Promise<void> {
+  const width = 800;
+  const height = 980;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Canvas is unavailable in this browser.");
+  }
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.strokeStyle = "#d1d5db";
+  ctx.lineWidth = 4;
+  drawRoundedRect(ctx, 24, 24, width - 48, height - 48, 32);
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  if (showVenueName && businessName?.trim()) {
+    ctx.fillStyle = "#4b5563";
+    ctx.font = "700 28px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    ctx.fillText(fitText(ctx, businessName.trim(), width - 120), width / 2, 102);
+  }
+
+  const qrImg = await loadImage(artifact.pngDataUrl);
+  const qrSize = 610;
+  const qrX = (width - qrSize) / 2;
+  const qrY = showVenueName && businessName?.trim() ? 132 : 96;
+  ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+
+  ctx.fillStyle = "#111827";
+  ctx.font = "800 54px system-ui, -apple-system, 'Segoe UI', sans-serif";
+  ctx.fillText(fitText(ctx, artifact.label, width - 110), width / 2, qrY + qrSize + 84);
+
+  const isWifi = artifact.payloadKind === "wifi" && Boolean(artifact.wifiDetails);
+  if (isWifi && artifact.wifiDetails) {
+    ctx.fillStyle = "#4b5563";
+    ctx.font = "600 26px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    const info = artifact.wifiDetails.password
+      ? `Wi-Fi: ${artifact.wifiDetails.ssid} · Pass: ${artifact.wifiDetails.password}`
+      : `Wi-Fi: ${artifact.wifiDetails.ssid} (Open)`;
+    ctx.fillText(fitText(ctx, info, width - 110), width / 2, qrY + qrSize + 132);
+  } else {
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "600 24px system-ui, -apple-system, 'Segoe UI', sans-serif";
+    ctx.fillText("Scan with phone camera", width / 2, qrY + qrSize + 132);
+  }
+
+  const link = document.createElement("a");
+  link.href = canvas.toDataURL("image/png");
+  link.download = `${safeFileSlug(artifact.label)}-plain-qr.png`;
+  link.click();
+}
+
 export function buildPrintableCard(
   artifact: QrArtifactView,
   tagline: string,
@@ -374,7 +447,7 @@ export function buildPrintableCard(
   let subtitle: string | undefined;
   if (isWifi && artifact.wifiDetails) {
     subtitle = artifact.wifiDetails.password
-      ? `Network: ${artifact.wifiDetails.ssid} · Password: ${artifact.wifiDetails.password}`
+      ? `Network: ${artifact.wifiDetails.ssid} · Pass: ${artifact.wifiDetails.password}`
       : `Network: ${artifact.wifiDetails.ssid} (Open)`;
   }
 
@@ -391,52 +464,60 @@ export function buildPrintableCard(
   };
 }
 
+export interface PrintSheetOptions {
+  perPage?: QrPerPage;
+  showCutGuides?: boolean;
+  showVenueName?: boolean;
+  copiesPerQr?: number;
+}
+
 function buildPrintCardSteps(isWifi: boolean): string {
   const labels = isWifi
-    ? ["Camera", "Scan", "Join Wi-Fi"]
-    : ["Camera", "Scan", "Order Live"];
+    ? ["Camera", "Scan", "Join"]
+    : ["Camera", "Scan", "Order"];
   return labels
-    .map(
-      (label, i) =>
-        `<span class="step"><b>${i + 1}</b>${escapeHtml(label)}</span>`,
-    )
+    .map((label, i) => `<span class="step"><b>${i + 1}</b>${escapeHtml(label)}</span>`)
     .join("");
 }
 
-const PRINT_LAYOUT_KEYS = [
-  "gridCols", "sheetPad", "heroPad", "eyebrowSize", "brandSize",
-  "pillMarginB", "pillSize", "pillPad", "stagePad", "stageMarginB",
-  "bracketSize", "qrPad", "qrSize", "labelSize", "subSize",
-  "stepsMargin", "stepsGap", "stepSize", "stepPad", "stepNumBox",
-  "stepNumSize", "divMarginX", "divMarginB", "footSize",
-] as const;
-
-type PrintLayoutKey = (typeof PRINT_LAYOUT_KEYS)[number];
-type PrintLayout = Record<PrintLayoutKey, string>;
-
-const SINGLE_VALS = [
-  "1fr", "10mm 0", "12mm 10mm 10mm", "8pt", "22pt",
-  "18px", "10pt", "5px 18px", "12px", "14px",
-  "22px", "12px", "74mm", "24pt", "9.5pt",
-  "10px 16px 14px", "8px", "8.5pt", "4px 10px", "16px",
-  "7.5pt", "24mm", "8px", "7.5pt",
-] as const;
-
-const GRID_VALS = [
-  "repeat(2, 1fr)", "0", "7mm 6mm 6mm", "6pt", "13pt",
-  "10px", "7pt", "3px 12px", "7px", "8px",
-  "14px", "6px", "44mm", "14pt", "7pt",
-  "6px 8px 8px", "4px", "6pt", "2px 6px", "11px",
-  "5.5pt", "14mm", "5px", "5.5pt",
-] as const;
-
-function resolvePrintLayout(isSingle: boolean): PrintLayout {
-  const vals = isSingle ? SINGLE_VALS : GRID_VALS;
-  return Object.fromEntries(PRINT_LAYOUT_KEYS.map((k, i) => [k, vals[i]])) as PrintLayout;
+function buildBasePrintCss(layout: QrPrintLayoutSpec, showCutGuides: boolean): string {
+  const cutRule = showCutGuides
+    ? "outline: 1px dashed #94a3b8; outline-offset: 1.5mm;"
+    : "";
+  return `
+    @page { size: A4 portrait; margin: 8mm; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f1f5f9; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .toolbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0f172a; color: #fff; padding: 10px 16px; font-size: 13px; }
+    .toolbar strong { font-weight: 700; }
+    .toolbar span { color: #cbd5e1; font-size: 12px; }
+    .print-btn { border: 0; border-radius: 8px; background: #0071e3; color: #fff; font-weight: 700; font-size: 12px; padding: 8px 14px; cursor: pointer; }
+    .print-btn:hover { background: #005ec4; }
+    .page { width: 194mm; margin: 12px auto; background: #fff; padding: 4mm; box-shadow: 0 4px 18px rgba(15,23,42,0.08); page-break-after: always; break-after: page; }
+    .page:last-of-type { page-break-after: auto; break-after: auto; }
+    .grid { display: grid; grid-template-columns: repeat(${layout.cols}, 1fr); gap: ${layout.gapMm}mm; align-items: stretch; justify-items: center; }
+    .cell { width: 100%; display: flex; align-items: stretch; justify-content: center; ${cutRule} border-radius: 4mm; }
+    .qr-box img { display: block; width: ${layout.qrMm}mm; height: ${layout.qrMm}mm; object-fit: contain; margin: 0 auto; }
+    .label { margin: 1.5mm 2mm 0; font-size: ${layout.labelPt}pt; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; word-break: break-word; }
+    .sub { margin: 1mm 2mm 0; font-size: ${layout.subPt}pt; font-weight: 600; word-break: break-word; }
+    @media print {
+      body { background: #fff; }
+      .toolbar { display: none !important; }
+      .page { width: auto; margin: 0; padding: 0; box-shadow: none; }
+    }
+  `;
 }
 
-function buildPrintStyles(theme: StandeeTheme, isSingle: boolean): string {
-  const m = resolvePrintLayout(isSingle);
+function buildPlainPrintCss(layout: QrPrintLayoutSpec): string {
+  return `
+    .card { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; border: 0.35mm solid #e2e8f0; border-radius: 3.5mm; padding: ${layout.cardPadMm}mm; text-align: center; color: #0f172a; page-break-inside: avoid; break-inside: avoid; }
+    .plain-brand { font-size: ${Math.max(6.5, layout.brandPt - 2)}pt; font-weight: 700; color: #475569; margin-bottom: 1.5mm; letter-spacing: 0.02em; }
+    .plain-tag { margin-top: 1mm; font-size: ${Math.max(5.5, layout.subPt - 0.5)}pt; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; }
+    .sub { color: #475569; }
+  `;
+}
+
+function buildThemePrintCss(theme: StandeeTheme, layout: QrPrintLayoutSpec): string {
   const heroBg = theme.isDark
     ? `radial-gradient(circle at 50% 0%, ${theme.accentSoft}, transparent 75%)`
     : `linear-gradient(135deg, ${theme.headerStart}, ${theme.headerEnd})`;
@@ -444,94 +525,143 @@ function buildPrintStyles(theme: StandeeTheme, isSingle: boolean): string {
   const pillFg = theme.isDark ? theme.pillText : theme.accent;
   const pillBd = theme.isDark ? theme.accentBorder : theme.cardBorder;
   const eyebrowFg = theme.isDark ? theme.accent : "rgba(255,255,255,0.85)";
-  const shadowAlpha = theme.isDark ? "0.38" : "0.10";
+  const compact = layout.perPage >= 6;
+  const qrBoxPad = compact ? "1.6mm" : "2.8mm";
 
   return `
-    @page { size: A4; margin: 10mm; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .sheet { display: grid; grid-template-columns: ${m.gridCols}; gap: 9mm; align-items: start; justify-items: center; padding: ${m.sheetPad}; }
-    .card { position: relative; overflow: hidden; width: 100%; background: linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%); border: 2.5px solid ${theme.cardBorder}; border-radius: 22px; text-align: center; page-break-inside: avoid; break-inside: avoid; color: ${theme.labelText}; }
-    .card-single { max-width: 142mm; padding-bottom: 11mm; }
-    .card-grid { padding-bottom: 6mm; }
-    .inner-frame { display: ${theme.isDark ? "block" : "none"}; position: absolute; inset: 8px; border-radius: 16px; border: 1px solid ${theme.innerBorder}; pointer-events: none; }
-    .hero-band { padding: ${m.heroPad}; background: ${heroBg}; border-radius: ${theme.isDark ? "0" : "0 0 50% 50% / 0 0 18px 18px"}; }
-    .eyebrow { font-size: ${m.eyebrowSize}; font-weight: 800; letter-spacing: 0.2em; color: ${eyebrowFg}; margin-bottom: 4px; }
-    .brand { font-weight: 800; font-size: ${m.brandSize}; letter-spacing: -0.02em; color: ${theme.brandText}; }
-    .pill-wrap { margin-top: ${theme.isDark ? "0" : "-11px"}; margin-bottom: ${m.pillMarginB}; position: relative; z-index: 2; }
-    .pill { display: inline-block; background: ${pillBg}; color: ${pillFg}; border: 1.5px solid ${pillBd}; border-radius: 999px; font-weight: 800; font-size: ${m.pillSize}; letter-spacing: 0.14em; text-transform: uppercase; padding: ${m.pillPad}; }
-    .qr-stage { position: relative; display: inline-block; padding: ${m.stagePad}; margin-bottom: ${m.stageMarginB}; }
-    .b { position: absolute; width: ${m.bracketSize}; height: ${m.bracketSize}; border-color: ${theme.bracket}; border-style: solid; }
-    .tl { top: 0; left: 0; border-width: 3.5px 0 0 3.5px; border-top-left-radius: 10px; }
-    .tr { top: 0; right: 0; border-width: 3.5px 3.5px 0 0; border-top-right-radius: 10px; }
-    .bl { bottom: 0; left: 0; border-width: 0 0 3.5px 3.5px; border-bottom-left-radius: 10px; }
-    .br { bottom: 0; right: 0; border-width: 0 3.5px 3.5px 0; border-bottom-right-radius: 10px; }
-    .qr-box { background: #fff; border-radius: 14px; padding: ${m.qrPad}; box-shadow: 0 8px 24px rgba(0, 0, 0, ${shadowAlpha}); }
-    .qr-box img { display: block; width: ${m.qrSize}; height: ${m.qrSize}; object-fit: contain; }
-    .label { margin: 0 12px 4px; font-size: ${m.labelSize}; font-weight: 800; letter-spacing: -0.02em; color: ${theme.labelText}; }
-    .sub { margin: 2px 12px 6px; font-size: ${m.subSize}; font-weight: 600; color: ${theme.subText}; word-break: break-word; }
-    .steps { display: flex; justify-content: center; gap: ${m.stepsGap}; margin: ${m.stepsMargin}; flex-wrap: wrap; }
-    .step { display: inline-flex; align-items: center; gap: 4px; background: ${theme.stepBg}; color: ${theme.stepText}; border-radius: 999px; font-size: ${m.stepSize}; font-weight: 700; padding: ${m.stepPad}; }
-    .step b { display: inline-flex; align-items: center; justify-content: center; width: ${m.stepNumBox}; height: ${m.stepNumBox}; border-radius: 999px; background: ${theme.stepNumBg}; color: ${theme.stepNumText}; font-size: ${m.stepNumSize}; }
-    .divider { height: 1px; background: ${theme.divider}; margin: 0 ${m.divMarginX} ${m.divMarginB}; }
-    .foot { margin: 0; font-size: ${m.footSize}; letter-spacing: 0.14em; color: ${theme.footerText}; font-weight: 700; }
+    .card { position: relative; overflow: hidden; width: 100%; display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%); border: 0.6mm solid ${theme.cardBorder}; border-radius: 4mm; padding-bottom: ${layout.cardPadMm}mm; text-align: center; color: ${theme.labelText}; page-break-inside: avoid; break-inside: avoid; }
+    .hero-band { width: 100%; padding: ${layout.heroPadMm}mm 3mm ${compact ? "2.5mm" : "4mm"}; background: ${heroBg}; border-radius: ${theme.isDark ? "0" : "0 0 50% 50% / 0 0 3.5mm 3.5mm"}; }
+    .eyebrow { font-size: ${layout.eyebrowPt}pt; font-weight: 800; letter-spacing: 0.16em; color: ${eyebrowFg}; margin-bottom: 1mm; }
+    .brand { font-weight: 800; font-size: ${layout.brandPt}pt; letter-spacing: -0.02em; color: ${theme.brandText}; line-height: 1.1; }
+    .pill-wrap { margin: ${compact ? "1.5mm 0" : "-2.2mm 0 2.5mm"}; position: relative; z-index: 2; }
+    .pill { display: inline-block; background: ${pillBg}; color: ${pillFg}; border: 0.35mm solid ${pillBd}; border-radius: 999px; font-weight: 800; font-size: ${layout.pillPt}pt; letter-spacing: 0.1em; text-transform: uppercase; padding: ${compact ? "0.6mm 2.2mm" : "1.1mm 3.5mm"}; }
+    .qr-box { background: #fff; border-radius: ${compact ? "2.2mm" : "3.2mm"}; padding: ${qrBoxPad}; box-shadow: 0 2px 8px rgba(0,0,0,${theme.isDark ? "0.35" : "0.08"}); margin: ${compact ? "1mm 0 0" : "1mm 0 1.5mm"}; }
+    .label { color: ${theme.labelText}; }
+    .sub { color: ${theme.subText}; }
+    .steps { display: flex; justify-content: center; gap: 1.5mm; margin: 2mm 2mm 0; flex-wrap: wrap; }
+    .step { display: inline-flex; align-items: center; gap: 1mm; background: ${theme.stepBg}; color: ${theme.stepText}; border-radius: 999px; font-size: ${Math.max(5.5, layout.footPt)}pt; font-weight: 700; padding: 0.8mm 2mm; }
+    .step b { display: inline-flex; align-items: center; justify-content: center; width: 3.5mm; height: 3.5mm; border-radius: 999px; background: ${theme.stepNumBg}; color: ${theme.stepNumText}; font-size: 5pt; }
+    .foot { margin: 2mm 0 0; font-size: ${layout.footPt}pt; letter-spacing: 0.12em; color: ${theme.footerText}; font-weight: 700; }
   `;
 }
 
+function renderCardHtml(
+  card: PrintableQrCard,
+  isPlain: boolean,
+  layout: QrPrintLayoutSpec,
+  showVenueName: boolean,
+): string {
+  const safeLabel = escapeHtml(card.label);
+  const safeBrand = escapeHtml(card.businessName);
+  const safeTagline = escapeHtml(card.tagline);
+  const subtitleHtml = card.subtitle ? `<p class="sub">${escapeHtml(card.subtitle)}</p>` : "";
+
+  if (isPlain) {
+    const plainBrandHtml = showVenueName ? `<div class="plain-brand">${safeBrand}</div>` : "";
+    const plainFooterHtml = subtitleHtml || `<p class="plain-tag">${safeTagline}</p>`;
+    return `
+      <div class="cell">
+        <article class="card">
+          ${plainBrandHtml}
+          <div class="qr-box">
+            <img src="${card.pngDataUrl}" alt="QR code for ${safeLabel}" />
+          </div>
+          <h2 class="label">${safeLabel}</h2>
+          ${plainFooterHtml}
+        </article>
+      </div>`;
+  }
+
+  const eyebrowHtml = layout.showEyebrow ? `<div class="eyebrow">WELCOME TO</div>` : "";
+  const heroHtml = showVenueName
+    ? `<div class="hero-band">${eyebrowHtml}<div class="brand">${safeBrand}</div></div>`
+    : "";
+  const stepsHtml = layout.showSteps
+    ? `<div class="steps">${buildPrintCardSteps(Boolean(card.isWifi))}</div>`
+    : "";
+  const footerHtml =
+    layout.perPage <= 6
+      ? `<p class="foot">POWERED BY ${escapeHtml(APP_CONFIG.brand.toUpperCase())}</p>`
+      : "";
+
+  return `
+    <div class="cell">
+      <article class="card">
+        ${heroHtml}
+        <div class="pill-wrap"><div class="pill">${safeTagline}</div></div>
+        <div class="qr-box">
+          <img src="${card.pngDataUrl}" alt="QR code for ${safeLabel}" />
+        </div>
+        <h2 class="label">${safeLabel}</h2>
+        ${subtitleHtml}
+        ${stepsHtml}
+        ${footerHtml}
+      </article>
+    </div>`;
+}
+
 /**
- * Opens a clean, print-only A4 sheet (single standee or 2×2 grid with cut guides)
- * rendered in the selected luxury designer theme.
+ * Opens a clean, paginated A4 print sheet supporting:
+ * - Plain white (no-theme ink-saver) or any of the 4 designer themes
+ * - 1, 2, 4, 6, 9, or 12 cards per A4 page
+ * - Multiple copies per QR, optional venue name, and dashed scissor cut guides
  */
 export function printStandeeCards(
   cards: readonly PrintableQrCard[],
-  themeId: StandeeThemeId = DEFAULT_STANDEE_THEME,
+  style: QrCardStyle = DEFAULT_STANDEE_THEME,
+  options: PrintSheetOptions = {},
 ): boolean {
   if (cards.length === 0) return false;
 
-  const theme = getStandeeTheme(themeId);
-  const isSingle = cards.length === 1;
-  const sizeClass = isSingle ? "card-single" : "card-grid";
-  const cardMarkup = cards
+  const perPage: QrPerPage = options.perPage ?? (cards.length === 1 ? 1 : DEFAULT_QR_PER_PAGE);
+  const showCutGuides = options.showCutGuides ?? perPage >= 4;
+  const showVenueName = options.showVenueName ?? true;
+  const copiesPerQr = options.copiesPerQr ?? 1;
+  const isPlain = style === "plain";
+  const layout = getQrPrintLayout(perPage);
+  const expanded = expandCardCopies(cards, copiesPerQr);
+  const pages = chunkPrintableCards(expanded, perPage);
+
+  const styleCss = isPlain
+    ? buildPlainPrintCss(layout)
+    : buildThemePrintCss(getStandeeTheme(style), layout);
+
+  const pagesMarkup = pages
     .map(
-      (card) => `
-        <article class="card ${sizeClass}">
-          <div class="inner-frame"></div>
-          <div class="hero-band">
-            <div class="eyebrow">WELCOME TO</div>
-            <div class="brand">${escapeHtml(card.businessName)}</div>
-          </div>
-          <div class="pill-wrap"><div class="pill">${escapeHtml(card.tagline)}</div></div>
-          <div class="qr-stage">
-            <i class="b tl"></i><i class="b tr"></i><i class="b bl"></i><i class="b br"></i>
-            <div class="qr-box">
-              <img src="${card.pngDataUrl}" alt="QR code for ${escapeHtml(card.label)}" />
-            </div>
-          </div>
-          <h2 class="label">${escapeHtml(card.label)}</h2>
-          ${card.subtitle ? `<p class="sub">${escapeHtml(card.subtitle)}</p>` : ""}
-          <div class="steps">${buildPrintCardSteps(Boolean(card.isWifi))}</div>
-          <div class="divider"></div>
-          <p class="foot">POWERED BY ${escapeHtml(APP_CONFIG.brand.toUpperCase())}</p>
-        </article>`,
+      (pageCards) =>
+        `<section class="page"><div class="grid">${pageCards
+          .map((card) => renderCardHtml(card, isPlain, layout, showVenueName))
+          .join("")}</div></section>`,
     )
     .join("");
+
+  const styleName = isPlain ? "Plain (No Theme)" : getStandeeTheme(style).name;
+  const pageWord = pages.length === 1 ? "page" : "pages";
+  const cardWord = expanded.length === 1 ? "card" : "cards";
 
   const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Print QR Standees - ${escapeHtml(cards[0].businessName)}</title>
-  <style>${buildPrintStyles(theme, isSingle)}</style>
+  <title>Print QR Sheet - ${escapeHtml(cards[0].businessName)}</title>
+  <style>${buildBasePrintCss(layout, showCutGuides)}${styleCss}</style>
 </head>
 <body>
-  <main class="sheet">${cardMarkup}</main>
+  <div class="toolbar">
+    <div>
+      <strong>${expanded.length} QR ${cardWord}</strong>
+      <span> · ${pages.length} A4 ${pageWord} · ${layout.label} (${layout.gridLabel}) · ${escapeHtml(styleName)}</span>
+    </div>
+    <button type="button" class="print-btn" onclick="window.print()">Print / Save PDF</button>
+  </div>
+  ${pagesMarkup}
   <script>
     Promise.all(
       Array.from(document.images).map((img) =>
         img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; })
       )
     ).then(() => {
-      setTimeout(() => { window.print(); }, 180);
+      setTimeout(() => { window.print(); }, 200);
     });
   </script>
 </body>
@@ -539,7 +669,7 @@ export function printStandeeCards(
 
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const blobUrl = URL.createObjectURL(blob);
-  const popup = globalThis.window?.open(blobUrl, "_blank", "width=900,height=1000");
+  const popup = globalThis.window?.open(blobUrl, "_blank", "width=960,height=1000");
   if (!popup) {
     URL.revokeObjectURL(blobUrl);
     return false;

@@ -1,4 +1,5 @@
 export type StandeeThemeId = "midnight" | "apple" | "royal" | "bistro";
+export type QrCardStyle = "plain" | StandeeThemeId;
 
 export interface StandeeTheme {
   id: StandeeThemeId;
@@ -52,7 +53,7 @@ function fromTuple(t: ThemeTuple): StandeeTheme {
   };
 }
 
-export const DEFAULT_STANDEE_THEME: StandeeThemeId = "midnight";
+export const DEFAULT_STANDEE_THEME: StandeeThemeId = "apple";
 
 export const STANDEE_THEMES: readonly StandeeTheme[] = (
   [
@@ -71,6 +72,10 @@ export function isStandeeThemeId(value: string | null | undefined): value is Sta
   return value === "midnight" || value === "apple" || value === "royal" || value === "bistro";
 }
 
+export function isQrCardStyle(value: string | null | undefined): value is QrCardStyle {
+  return value === "plain" || isStandeeThemeId(value);
+}
+
 export function getStandeeTheme(id?: StandeeThemeId | null): StandeeTheme {
-  return (id && THEME_MAP.get(id)) || STANDEE_THEMES[0];
+  return (id && THEME_MAP.get(id)) || STANDEE_THEMES[1];
 }
