@@ -91,10 +91,14 @@ export async function POST(request: Request) {
     );
   }
 
+  const noteText = parsed.data.note?.trim();
+  const detailSuffix =
+    parsed.data.requestType === "water" && noteText ? ` (${noteText})` : "";
+
   return NextResponse.json(
     {
       ok: true,
-      message: `${REQUEST_LABEL[parsed.data.requestType]} request sent for ${qr.label}.`,
+      message: `${REQUEST_LABEL[parsed.data.requestType]} request sent for ${qr.label}${detailSuffix}.`,
     },
     { status: 201 },
   );

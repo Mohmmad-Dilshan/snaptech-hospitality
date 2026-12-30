@@ -22,6 +22,31 @@ import {
   resolveMainMenuOrderMode,
   type LoyaltyConfig,
 } from "@/modules/crm/loyalty";
+import {
+  DEFAULT_WATER_SERVICE_CONFIG,
+  clampWaterBottlePriceMinorUnits,
+  resolveWaterServiceMode,
+  type WaterServiceConfig,
+} from "@/modules/orders/water-service";
+
+function resolveWaterConfig(
+  error: unknown,
+  row: {
+    water_service_mode?: string | null;
+    water_bottle_price_minor_units?: number | null;
+    water_bottle_label?: string | null;
+  } | null,
+): WaterServiceConfig {
+  if (error || !row) return DEFAULT_WATER_SERVICE_CONFIG;
+  return {
+    mode: resolveWaterServiceMode(row.water_service_mode),
+    bottlePriceMinorUnits: clampWaterBottlePriceMinorUnits(
+      row.water_bottle_price_minor_units,
+    ),
+    bottleLabel:
+      row.water_bottle_label?.trim() || DEFAULT_WATER_SERVICE_CONFIG.bottleLabel,
+  };
+}
 
 type RawCustomerMenuRow = {
   id: string;
@@ -272,8 +297,16 @@ async function CustomerQrContent({
     qr.resource_type === "room" ||
     qr.resource_type === "reception";
 
-  const [flagRes, orgPayRes, cfgRes, brandingRes, loyaltyRes, pinRes, safeSharePath] =
-    await Promise.all([
+  const [
+    flagRes,
+    orgPayRes,
+    cfgRes,
+    brandingRes,
+    loyaltyRes,
+    pinRes,
+    waterRes,
+    safeSharePath,
+  ] = await Promise.all([
     admin
       .from("platform_feature_flags")
       .select("is_enabled")
@@ -308,6 +341,11 @@ async function CustomerQrContent({
       .select("table_pin_enabled, table_pin_code")
       .eq("organization_id", qr.organization_id)
       .maybeSingle(),
+    admin
+      .from("business_profiles")
+      .select("water_service_mode, water_bottle_price_minor_units, water_bottle_label")
+      .eq("organization_id", qr.organization_id)
+      .maybeSingle(),
     resolveSafeMenuSharePath(
       admin,
       qr.organization_id,
@@ -328,6 +366,7 @@ async function CustomerQrContent({
     qr.resource_type,
     loyaltyRow,
   );
+  const waterConfig = resolveWaterConfig(waterRes.error, waterRes.data);
   const tablePinRequired = Boolean(
     orderingMode === "dine_in" &&
       !pinRes.error &&
@@ -453,6 +492,7 @@ async function CustomerQrContent({
         onlinePaymentsEnabled={onlinePaymentsEnabled}
         orderingMode={orderingMode}
         loyaltyConfig={loyaltyConfig}
+        waterConfig={waterConfig}
         tablePinRequired={tablePinRequired}
       />
     </div>

@@ -39,6 +39,10 @@ import {
   addTrackedOrderNumber,
   parseStoredOrderNumbers,
 } from "@/modules/orders/tracked-orders";
+import {
+  findWaterBottleMenuItem,
+  type WaterServiceConfig,
+} from "@/modules/orders/water-service";
 
 export interface PublicMenuItem {
   id: string;
@@ -66,6 +70,7 @@ interface CustomerMenuCartProps {
   readonly onlinePaymentsEnabled?: boolean;
   readonly orderingMode?: "dine_in" | "takeaway" | "view_only";
   readonly loyaltyConfig?: LoyaltyConfig;
+  readonly waterConfig?: WaterServiceConfig;
   readonly tablePinRequired?: boolean;
 }
 
@@ -305,6 +310,22 @@ function getContactPlaceholders(
   };
 }
 
+function resolveWaterAddHandler(
+  isViewOnly: boolean,
+  onChangeQty: (id: string, delta: number) => void,
+): ((itemId: string, qty: number) => void) | undefined {
+  if (isViewOnly) return undefined;
+  return (itemId, qty) => onChangeQty(itemId, qty);
+}
+
+function readSafeStorageItem(key: string): string | null {
+  try {
+    return globalThis.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 export function CustomerMenuCart({
   token,
   items,
@@ -315,10 +336,15 @@ export function CustomerMenuCart({
   onlinePaymentsEnabled = false,
   orderingMode = "dine_in",
   loyaltyConfig,
+  waterConfig,
   tablePinRequired = false,
 }: CustomerMenuCartProps) {
   const isViewOnly = orderingMode === "view_only";
   const isTakeaway = orderingMode === "takeaway";
+  const matchedBottleItem = useMemo(
+    () => findWaterBottleMenuItem(items),
+    [items],
+  );
   const needPin = Boolean(tablePinRequired && !isViewOnly && !isTakeaway);
   const [lang, setLang] = useState<CustomerLang>("en");
   const copy = CUSTOMER_COPY[lang];
@@ -337,13 +363,7 @@ export function CustomerMenuCart({
   const [cartOverride, setCartOverride] = useState<Record<string, number> | null>(null);
   const storedCartRaw = useSyncExternalStore(
     () => () => {},
-    () => {
-      try {
-        return globalThis.localStorage.getItem(getCartStorageKey(token));
-      } catch {
-        return null;
-      }
-    },
+    () => readSafeStorageItem(getCartStorageKey(token)),
     () => null,
   );
   const cart = useMemo(
@@ -745,7 +765,15 @@ export function CustomerMenuCart({
   return (
     <div className="space-y-4 pb-32">
       {/* Optional quick service bar */}
-      {showQuickService && <QuickServiceBar token={token} lang={lang} />}
+      {showQuickService && (
+        <QuickServiceBar
+          token={token}
+          lang={lang}
+          waterConfig={waterConfig}
+          matchedBottleItem={matchedBottleItem}
+          onAddBottleToCart={resolveWaterAddHandler(isViewOnly, changeQty)}
+        />
+      )}
 
       {/* Instagram bio / takeaway mode notice */}
       <OrderingModeNotice mode={orderingMode} />
