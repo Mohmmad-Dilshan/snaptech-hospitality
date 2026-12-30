@@ -87,7 +87,7 @@ export function MenuCategoryManager({ categories }: MenuCategoryManagerProps) {
   return (
     <div className="space-y-4">
       {/* Add Category Card */}
-      <div className="surface-panel rounded-2xl p-5 space-y-3">
+      <div className="surface-panel rounded-2xl p-4 sm:p-5 space-y-3">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
             <FolderPlus className="h-4 w-4" />
@@ -132,8 +132,8 @@ export function MenuCategoryManager({ categories }: MenuCategoryManagerProps) {
       )}
 
       {/* Existing Categories List */}
-      <div className="surface-panel rounded-2xl p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="surface-panel rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between">
           <h3 className="text-sm font-bold text-foreground">
             Your Categories{" "}
             <span className="text-xs font-semibold text-muted tabular-nums">
@@ -159,53 +159,58 @@ export function MenuCategoryManager({ categories }: MenuCategoryManagerProps) {
               return (
                 <div
                   key={cat.id}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors ${
+                  className={`flex flex-col gap-3 rounded-2xl border p-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between ${
                     cat.isActive
                       ? "border-border bg-background/40"
                       : "border-warning/30 bg-warning/[0.04] opacity-85"
                   }`}
                 >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                  {/* Row 1: Order index + full readable category name + count badge */}
+                  <div className="flex min-w-0 items-center gap-3 sm:flex-1">
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-surface-subtle text-xs font-bold text-muted tabular-nums">
                       {idx + 1}
                     </span>
 
                     {isEditing ? (
-                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
                         <input
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
                           maxLength={60}
                           aria-label={`Rename ${cat.name}`}
-                          className="input-field !h-9 min-w-[160px] flex-1 !py-1.5 !text-xs"
+                          className="input-field !h-9 w-full flex-1 !py-1.5 !text-xs"
                         />
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleSaveRename(cat.id)}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary px-3 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          Save
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingId(null)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted hover:text-foreground"
-                          aria-label="Cancel rename"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleSaveRename(cat.id)}
+                            className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-primary px-3 text-xs font-bold text-white hover:opacity-90 disabled:opacity-50 sm:flex-none"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-muted hover:text-foreground"
+                            aria-label="Cancel rename"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ) : (
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-bold text-foreground">{cat.name}</p>
-                          <span className="rounded-full bg-surface-subtle px-2 py-0.5 text-[10px] font-semibold text-muted tabular-nums">
+                      <div className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:justify-start">
+                        <p className="min-w-0 break-words text-sm font-bold leading-snug text-foreground">
+                          {cat.name}
+                        </p>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className="whitespace-nowrap rounded-full bg-surface-subtle px-2.5 py-0.5 text-[11px] font-semibold text-muted tabular-nums">
                             {cat.itemCount} {dishNoun}
                           </span>
                           {!cat.isActive && (
-                            <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-foreground">
+                            <span className="whitespace-nowrap rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-foreground">
                               Hidden on QR
                             </span>
                           )}
@@ -214,76 +219,81 @@ export function MenuCategoryManager({ categories }: MenuCategoryManagerProps) {
                     )}
                   </div>
 
+                  {/* Row 2 on mobile (inline right on desktop): Reorder + Visible + Rename + Delete */}
                   {!isEditing && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={busy || idx === 0}
-                        aria-label={`Move ${cat.name} up`}
-                        onClick={() => handleMove(idx, -1)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:text-foreground disabled:opacity-35"
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy || idx === categories.length - 1}
-                        aria-label={`Move ${cat.name} down`}
-                        onClick={() => handleMove(idx, 1)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:text-foreground disabled:opacity-35"
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-2.5 sm:justify-end sm:border-t-0 sm:pt-0">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy || idx === 0}
+                          aria-label={`Move ${cat.name} up`}
+                          onClick={() => handleMove(idx, -1)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:text-foreground disabled:opacity-35"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || idx === categories.length - 1}
+                          aria-label={`Move ${cat.name} down`}
+                          onClick={() => handleMove(idx, 1)}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:text-foreground disabled:opacity-35"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
 
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          runAction(() => toggleMenuCategoryActiveAction(cat.id, !cat.isActive))
-                        }
-                        className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
-                          cat.isActive
-                            ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
-                            : "border-border bg-surface text-muted hover:text-foreground"
-                        }`}
-                      >
-                        {cat.isActive ? (
-                          <Eye className="h-3.5 w-3.5" />
-                        ) : (
-                          <EyeOff className="h-3.5 w-3.5" />
-                        )}
-                        <span>{cat.isActive ? "Visible" : "Hidden"}</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            runAction(() => toggleMenuCategoryActiveAction(cat.id, !cat.isActive))
+                          }
+                          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                            cat.isActive
+                              ? "border-success/25 bg-success/10 text-success hover:bg-success/20"
+                              : "border-border bg-surface text-muted hover:text-foreground"
+                          }`}
+                        >
+                          {cat.isActive ? (
+                            <Eye className="h-3.5 w-3.5" />
+                          ) : (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          )}
+                          <span>{cat.isActive ? "Visible" : "Hidden"}</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`Rename ${cat.name}`}
-                        onClick={() => {
-                          setEditingId(cat.id);
-                          setEditName(cat.name);
-                          setFeedback(null);
-                        }}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-50"
-                      >
-                        <Pencil className="h-3 w-3" />
-                        Rename
-                      </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Rename ${cat.name}`}
+                          onClick={() => {
+                            setEditingId(cat.id);
+                            setEditName(cat.name);
+                            setFeedback(null);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-[11px] font-semibold text-foreground transition-colors hover:bg-surface-subtle disabled:opacity-50"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>Rename</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        disabled={busy || cat.itemCount > 0}
-                        title={
-                          cat.itemCount > 0
-                            ? "Move or delete dishes inside this category before deleting"
-                            : "Delete empty category"
-                        }
-                        aria-label={`Delete ${cat.name}`}
-                        onClick={() => runAction(() => deleteMenuCategoryAction(cat.id))}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-danger/35 hover:text-danger disabled:opacity-35"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        <button
+                          type="button"
+                          disabled={busy || cat.itemCount > 0}
+                          title={
+                            cat.itemCount > 0
+                              ? "Move or delete dishes inside this category before deleting"
+                              : "Delete empty category"
+                          }
+                          aria-label={`Delete ${cat.name}`}
+                          onClick={() => runAction(() => deleteMenuCategoryAction(cat.id))}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-muted transition-colors hover:border-danger/35 hover:text-danger disabled:opacity-35"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

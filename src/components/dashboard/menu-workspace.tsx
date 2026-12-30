@@ -49,20 +49,20 @@ export function MenuWorkspace({
         <div
           role="tablist"
           aria-label="Menu workspace sections"
-          className="inline-flex flex-wrap rounded-2xl border border-border bg-surface p-1 shadow-2xs"
+          className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-border bg-surface p-1 shadow-2xs sm:inline-flex sm:w-auto sm:gap-0.5"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === "items"}
             onClick={() => setActiveTab("items")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-colors sm:px-4 ${
               activeTab === "items"
                 ? "bg-primary text-white shadow-xs"
                 : "text-muted hover:text-foreground"
             }`}
           >
-            <UtensilsCrossed className="h-3.5 w-3.5" />
+            <UtensilsCrossed className="h-3.5 w-3.5 shrink-0" />
             <span>Menu Items</span>
             <span
               className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
@@ -81,13 +81,13 @@ export function MenuWorkspace({
               setToast(null);
               setActiveTab("combos");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-colors sm:px-4 ${
               activeTab === "combos"
                 ? "bg-primary text-white shadow-xs"
                 : "text-muted hover:text-foreground"
             }`}
           >
-            <PackagePlus className="h-3.5 w-3.5" />
+            <PackagePlus className="h-3.5 w-3.5 shrink-0" />
             <span>Combos</span>
             <span
               className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
@@ -106,13 +106,13 @@ export function MenuWorkspace({
               setToast(null);
               setActiveTab("categories");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-colors sm:px-4 ${
               activeTab === "categories"
                 ? "bg-primary text-white shadow-xs"
                 : "text-muted hover:text-foreground"
             }`}
           >
-            <Layers className="h-3.5 w-3.5" />
+            <Layers className="h-3.5 w-3.5 shrink-0" />
             <span>Categories</span>
             <span
               className={`ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
@@ -131,13 +131,13 @@ export function MenuWorkspace({
               setToast(null);
               setActiveTab("banner");
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-colors sm:px-4 ${
               activeTab === "banner"
                 ? "bg-primary text-white shadow-xs"
                 : "text-muted hover:text-foreground"
             }`}
           >
-            <ImagePlus className="h-3.5 w-3.5" />
+            <ImagePlus className="h-3.5 w-3.5 shrink-0" />
             <span>Banner &amp; Socials</span>
           </button>
         </div>
