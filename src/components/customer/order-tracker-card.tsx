@@ -82,6 +82,8 @@ export function OrderTrackerCard({
   tableLabel,
   lang = "en",
   onlinePaymentsEnabled = false,
+  hideAutoPoll = false,
+  onOrderUpdated,
   onOrderMore,
 }: Readonly<{
   token: string;
@@ -89,10 +91,17 @@ export function OrderTrackerCard({
   tableLabel?: string;
   lang?: CustomerLang;
   onlinePaymentsEnabled?: boolean;
+  hideAutoPoll?: boolean;
+  onOrderUpdated?: (updated: TrackedOrder) => void;
   onOrderMore: () => void;
 }>) {
   const copy = CUSTOMER_COPY[lang];
   const [order, setOrder] = useState<TrackedOrder>(initialOrder);
+  const [prevInitial, setPrevInitial] = useState<TrackedOrder>(initialOrder);
+  if (initialOrder !== prevInitial) {
+    setPrevInitial(initialOrder);
+    setOrder(initialOrder);
+  }
   const [refreshing, setRefreshing] = useState(false);
   const [paying, setPaying] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -120,21 +129,23 @@ export function OrderTrackerCard({
         setLastError(data?.error?.message ?? "Could not refresh status right now.");
         return;
       }
-      setOrder(data.order as TrackedOrder);
+      const next = data.order as TrackedOrder;
+      setOrder(next);
+      onOrderUpdated?.(next);
     } catch {
       setLastError("Offline — showing last known status.");
     } finally {
       setRefreshing(false);
     }
-  }, [token, order.orderNumber]);
+  }, [token, order.orderNumber, onOrderUpdated]);
 
   useEffect(() => {
-    if (isTerminal) return;
+    if (hideAutoPoll || isTerminal) return;
     const timer = setInterval(() => {
       void fetchLatest();
     }, 12000);
     return () => clearInterval(timer);
-  }, [fetchLatest, isTerminal]);
+  }, [fetchLatest, hideAutoPoll, isTerminal]);
 
   const copyOrderNo = async () => {
     try {

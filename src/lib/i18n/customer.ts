@@ -49,6 +49,10 @@ const LABELS = {
   ratingThanks: ["Thank you for your feedback!", "आपके फ़ीडबैक के लिए धन्यवाद!"],
   addToOrder: ["Add to order", "ऑर्डर में जोड़ें"],
   close: ["Close", "बंद करें"],
+  yourOrders: ["Your Orders", "आपके ऑर्डर"],
+  allPaid: ["All Paid", "सभी भुगतान पूरे"],
+  latestBadge: ["Latest", "नया"],
+  cancelledExcluded: ["Cancelled orders excluded", "रद्द ऑर्डर शामिल नहीं"],
 } as const satisfies Record<string, Pair>;
 
 const STATUS_STEPS = {
@@ -98,6 +102,15 @@ function buildCopy(lang: CustomerLang) {
       isHi ? `इस ऑर्डर पर आप ${amt} बचा रहे हैं!` : `You're saving ${amt} on this order!`,
     saveChip: (amt: string) => (isHi ? `${amt} बचत` : `Save ${amt}`),
     prepTime: (mins: number) => (isHi ? `~${mins} मिनट` : `~${mins} min prep`),
+    ordersPlaced: (n: number) =>
+      isHi ? `${n} ऑर्डर चालू / हाल के` : `${n} orders placed`,
+    trackAllOrders: (n: number) =>
+      isHi ? `सभी ट्रैक करें (${n})` : `Track All (${n})`,
+    combinedTotalLabel: (n: number) =>
+      isHi ? `${n} ऑर्डर का कुल बिल` : `Combined total (${n} orders)`,
+    unpaidBalanceLabel: (amt: string) =>
+      isHi ? `${amt} बाकी` : `${amt} unpaid`,
+    orderSeqLabel: (n: number) => (isHi ? `ऑर्डर #${n}` : `Order #${n}`),
   };
 }
 
