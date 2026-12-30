@@ -3,6 +3,19 @@
 import { useState } from "react";
 import { ChefHat, LayoutDashboard, Smartphone } from "lucide-react";
 
+type PreviewRow = readonly [left: string, meta: string, badge: string, tone: string];
+
+function makeRow(r: PreviewRow) {
+  return { left: r[0], meta: r[1], badge: r[2], tone: r[3] };
+}
+
+const TONE_AMBER = "bg-amber-50 text-amber-800 border-amber-200";
+const TONE_GREEN = "bg-emerald-50 text-emerald-800 border-emerald-200";
+const TONE_BLUE = "bg-primary-soft text-primary border-primary/20";
+const TONE_SOLID = "bg-primary text-white border-primary";
+const TONE_OUTLINE = "bg-surface text-primary border-primary/30";
+const TONE_MUTED = "bg-surface-subtle text-muted border-border";
+
 const TABS = [
   {
     key: "business",
@@ -19,9 +32,9 @@ const TABS = [
     ],
     sidebar: ["Overview", "Live Orders", "Kitchen KDS", "Menu & Combos", "QR Studio", "Billing"],
     rows: [
-      { left: "ORD-1042 · Table T-01", meta: "2 items · ₹420.00", badge: "Preparing", tone: "bg-amber-50 text-amber-800 border-amber-200" },
-      { left: "ORD-1041 · Table T-04", meta: "4 items · ₹1,180.00", badge: "Paid (UPI)", tone: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-      { left: "ORD-1040 · Room 204", meta: "1 item · ₹290.00", badge: "Ready", tone: "bg-primary-soft text-primary border-primary/20" },
+      makeRow(["ORD-1042 · Table T-01", "2 items · ₹420.00", "Preparing", TONE_AMBER]),
+      makeRow(["ORD-1041 · Table T-04", "4 items · ₹1,180.00", "Paid (UPI)", TONE_GREEN]),
+      makeRow(["ORD-1040 · Room 204", "1 item · ₹290.00", "Ready", TONE_BLUE]),
     ],
   },
   {
@@ -39,9 +52,9 @@ const TABS = [
     ],
     sidebar: ["Table T-01", "Combos", "Beverages", "Starters", "Mains", "Track (2)"],
     rows: [
-      { left: "Cafe Duo Combo", meta: "Veg · ₹399 (Save ₹128)", badge: "24% OFF", tone: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-      { left: "Paneer Tikka Roll", meta: "Veg · ₹240.00", badge: "− 1 +", tone: "bg-primary text-white border-primary" },
-      { left: "Cold Brew Tonic", meta: "Vegan · ₹210.00", badge: "+ Add", tone: "bg-surface text-primary border-primary/30" },
+      makeRow(["Cafe Duo Combo", "Veg · ₹399 (Save ₹128)", "24% OFF", TONE_GREEN]),
+      makeRow(["Paneer Tikka Roll", "Veg · ₹240.00", "− 1 +", TONE_SOLID]),
+      makeRow(["Cold Brew Tonic", "Vegan · ₹210.00", "+ Add", TONE_OUTLINE]),
     ],
   },
   {
@@ -59,9 +72,9 @@ const TABS = [
     ],
     sidebar: ["New Order", "Accepted", "Preparing", "Ready"],
     rows: [
-      { left: "ORD-1042 · 2× Cappuccino", meta: "Note: less sugar · 2m ago", badge: "Start Prep", tone: "bg-amber-50 text-amber-800 border-amber-200" },
-      { left: "ORD-1041 · 1× Margherita", meta: "Note: crispy crust · 6m ago", badge: "Mark Ready", tone: "bg-emerald-50 text-emerald-800 border-emerald-200" },
-      { left: "ORD-1039 · 2× Masala Chai", meta: "Ready for pickup · 9m ago", badge: "Handed Off", tone: "bg-surface-subtle text-muted border-border" },
+      makeRow(["ORD-1042 · 2× Cappuccino", "Note: less sugar · 2m ago", "Start Prep", TONE_AMBER]),
+      makeRow(["ORD-1041 · 1× Margherita", "Note: crispy crust · 6m ago", "Mark Ready", TONE_GREEN]),
+      makeRow(["ORD-1039 · 2× Masala Chai", "Ready for pickup · 9m ago", "Handed Off", TONE_MUTED]),
     ],
   },
 ] as const;
@@ -72,18 +85,17 @@ export function InteractiveProductPreview() {
 
   return (
     <div className="mx-auto mt-12 max-w-5xl">
-      {/* Mode switcher */}
       <div className="flex flex-wrap justify-center gap-2">
         {TABS.map((tab) => {
           const Icon = tab.icon;
-          const isSelected = tab.key === activeKey;
+          const selected = tab.key === activeKey;
           return (
             <button
               key={tab.key}
               type="button"
               onClick={() => setActiveKey(tab.key)}
               className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all ${
-                isSelected
+                selected
                   ? "border-primary bg-primary text-white shadow-sm"
                   : "border-border bg-surface text-muted hover:border-border-strong hover:text-foreground"
               }`}
@@ -95,9 +107,7 @@ export function InteractiveProductPreview() {
         })}
       </div>
 
-      {/* Browser mockup frame */}
       <div className="mt-5 overflow-hidden rounded-2xl border border-border bg-surface text-foreground shadow-[0_24px_60px_-28px_rgba(20,20,19,0.28)]">
-        {/* Top chrome */}
         <div className="flex items-center justify-between gap-4 border-b border-border bg-background px-4 py-2.5">
           <div className="flex items-center gap-1.5" aria-hidden="true">
             <span className="h-2.5 w-2.5 rounded-full bg-[#d6d6cf]" />
@@ -112,16 +122,14 @@ export function InteractiveProductPreview() {
           </span>
         </div>
 
-        {/* Inside app layout */}
         <div className="grid md:grid-cols-12">
-          {/* Mini sidebar */}
           <div className="hidden flex-col gap-1 border-r border-border bg-background/60 p-3 md:col-span-3 md:flex">
             {active.sidebar.map((item, idx) => (
               <div
                 key={item}
                 className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${
                   idx === 1
-                    ? "bg-primary-soft text-primary font-semibold"
+                    ? "bg-primary-soft font-semibold text-primary"
                     : "text-muted"
                 }`}
               >
@@ -130,7 +138,6 @@ export function InteractiveProductPreview() {
             ))}
           </div>
 
-          {/* Main preview pane */}
           <div className="p-5 text-left sm:p-6 md:col-span-9">
             <h3 className="text-lg font-bold tracking-tight sm:text-xl">
               {active.heading}
