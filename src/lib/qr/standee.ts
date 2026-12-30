@@ -35,14 +35,14 @@ function escapeHtml(text: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function safeFileSlug(label: string): string {
+export function safeFileSlug(label: string): string {
   let slug = label.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
   while (slug.startsWith("-")) slug = slug.slice(1);
   while (slug.endsWith("-")) slug = slug.slice(0, -1);
   return slug || "qr-card";
 }
 
-function drawRoundedRect(
+export function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -63,7 +63,7 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -72,7 +72,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function fitText(
+export function fitText(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
@@ -104,18 +104,19 @@ function drawDiamond(
   ctx.restore();
 }
 
-function drawCornerBrackets(
+export function drawCornerBrackets(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   size: number,
   color: string,
+  scale = 1,
 ): void {
-  const len = 56;
-  const r = 24;
+  const len = Math.max(12, Math.round(56 * scale));
+  const r = Math.max(5, Math.round(24 * scale));
   ctx.save();
   ctx.strokeStyle = color;
-  ctx.lineWidth = 10;
+  ctx.lineWidth = Math.max(3, Math.round(10 * scale));
   ctx.lineCap = "round";
 
   const corners: Array<Array<[number, number]>> = [

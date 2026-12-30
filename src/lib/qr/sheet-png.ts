@@ -6,7 +6,15 @@ import {
   type QrPerPage,
   type QrPrintLayoutSpec,
 } from "@/lib/qr/print-layouts";
-import type { PrintableQrCard, PrintSheetOptions } from "@/lib/qr/standee";
+import {
+  drawCornerBrackets,
+  drawRoundedRect,
+  fitText,
+  loadImage,
+  safeFileSlug,
+  type PrintableQrCard,
+  type PrintSheetOptions,
+} from "@/lib/qr/standee";
 import {
   DEFAULT_STANDEE_THEME,
   getStandeeTheme,
@@ -23,56 +31,6 @@ interface Rect {
   y: number;
   w: number;
   h: number;
-}
-
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-function fitText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let trimmed = text;
-  while (trimmed.length > 3 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
-    trimmed = trimmed.slice(0, -1);
-  }
-  return `${trimmed}…`;
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Could not load QR image."));
-    img.src = src;
-  });
-}
-
-function safeSlug(text: string): string {
-  let slug = text.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
-  while (slug.startsWith("-")) slug = slug.slice(1);
-  while (slug.endsWith("-")) slug = slug.slice(0, -1);
-  return slug || "qr-sheet";
 }
 
 function drawPlainCell(
@@ -121,38 +79,6 @@ function drawPlainCell(
   ctx.fillStyle = "#64748b";
   ctx.font = `600 ${Math.max(11, Math.round(w * 0.038))}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
   ctx.fillText(fitText(ctx, subText.toUpperCase(), w - pad * 1.6), cx, labelY + Math.max(16, Math.round(w * 0.055)));
-}
-
-function drawCellBrackets(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  color: string,
-): void {
-  const len = Math.max(14, Math.round(size * 0.14));
-  const r = Math.max(6, Math.round(size * 0.05));
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(3, Math.round(size * 0.018));
-  ctx.lineCap = "round";
-
-  const corners: Array<readonly [number, number][]> = [
-    [[x, y + len], [x, y + r], [x, y], [x + r, y], [x + len, y]],
-    [[x + size - len, y], [x + size - r, y], [x + size, y], [x + size, y + r], [x + size, y + len]],
-    [[x, y + size - len], [x, y + size - r], [x, y + size], [x + r, y + size], [x + len, y + size]],
-    [[x + size - len, y + size], [x + size - r, y + size], [x + size, y + size], [x + size, y + size - r], [x + size, y + size - len]],
-  ];
-
-  for (const c of corners) {
-    ctx.beginPath();
-    ctx.moveTo(c[0][0], c[0][1]);
-    ctx.lineTo(c[1][0], c[1][1]);
-    ctx.quadraticCurveTo(c[2][0], c[2][1], c[3][0], c[3][1]);
-    ctx.lineTo(c[4][0], c[4][1]);
-    ctx.stroke();
-  }
-  ctx.restore();
 }
 
 function drawThemedHeader(
@@ -274,7 +200,14 @@ function drawThemedCell(
   ctx.drawImage(img, qrBoxX + innerPad, qrBoxY + innerPad, qrBoxSize - innerPad * 2, qrBoxSize - innerPad * 2);
 
   const bPad = Math.max(6, Math.round(qrBoxSize * 0.035));
-  drawCellBrackets(ctx, qrBoxX - bPad, qrBoxY - bPad, qrBoxSize + bPad * 2, theme.bracket);
+  drawCornerBrackets(
+    ctx,
+    qrBoxX - bPad,
+    qrBoxY - bPad,
+    qrBoxSize + bPad * 2,
+    theme.bracket,
+    qrBoxSize / 560,
+  );
 
   const labelY = qrBoxY + qrBoxSize + Math.round(bottomArea * (perPage <= 6 ? 0.34 : 0.5));
   ctx.fillStyle = theme.labelText;
@@ -389,7 +322,7 @@ export async function downloadPrintSheetPng(
   const isPlain = style === "plain";
   const theme = getStandeeTheme(isPlain ? DEFAULT_STANDEE_THEME : style);
   const uniqueImgs = await loadUniqueQrImages(cards);
-  const baseName = safeSlug(cards[0].businessName);
+  const baseName = safeFileSlug(cards[0].businessName);
 
   for (let p = 0; p < pages.length; p += 1) {
     const canvas = renderSheetPageCanvas({
