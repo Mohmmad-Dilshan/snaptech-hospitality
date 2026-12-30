@@ -3,7 +3,8 @@ import Link from "next/link";
 import { MapPin, QrCode, Sparkles, Tag, UtensilsCrossed } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
 import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
-import { hashQrToken } from "@/lib/qr/token";
+import { decryptQrToken, hashQrToken } from "@/lib/qr/token";
+import { getQrEncryptionSecret } from "@/modules/qr/service";
 import { isSupabaseConfigured } from "@/config/env";
 import { buildOptimizedCloudinaryUrl } from "@/lib/storage/cloudinary-url";
 import { computeDiscountInfo } from "@/modules/menu/offers";
@@ -13,6 +14,7 @@ import {
 } from "@/components/customer/customer-menu-cart";
 import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
 import { GoogleReviewBanner } from "@/components/customer/google-review-banner";
+import { ShareMenuButton } from "@/components/customer/share-menu-button";
 import { resolveVenueSocialLinks } from "@/lib/social/links";
 import { isSafeGoogleReviewUrl } from "@/modules/reviews/templates";
 import {
@@ -104,6 +106,35 @@ function resolveVenueBranding(
     hasSocialLinks,
     safeGoogleReviewUrl,
   };
+}
+
+async function resolveSafeMenuSharePath(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  organizationId: string,
+  outletId: string,
+  resourceType: string,
+  rawToken: string,
+): Promise<string | null> {
+  if (resourceType === "menu") {
+    return `/customer?token=${encodeURIComponent(rawToken)}`;
+  }
+  const secret = getQrEncryptionSecret();
+  if (!secret) return null;
+
+  const { data, error } = await admin
+    .from("qr_codes")
+    .select("encrypted_token")
+    .eq("organization_id", organizationId)
+    .eq("outlet_id", outletId)
+    .eq("resource_type", "menu")
+    .eq("status", "active")
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data?.encrypted_token) return null;
+  const decrypted = decryptQrToken(data.encrypted_token, secret);
+  return decrypted ? `/customer?token=${encodeURIComponent(decrypted)}` : null;
 }
 
 async function CustomerQrContent({
@@ -241,7 +272,8 @@ async function CustomerQrContent({
     qr.resource_type === "room" ||
     qr.resource_type === "reception";
 
-  const [flagRes, orgPayRes, cfgRes, brandingRes, loyaltyRes, pinRes] = await Promise.all([
+  const [flagRes, orgPayRes, cfgRes, brandingRes, loyaltyRes, pinRes, safeSharePath] =
+    await Promise.all([
     admin
       .from("platform_feature_flags")
       .select("is_enabled")
@@ -276,6 +308,13 @@ async function CustomerQrContent({
       .select("table_pin_enabled, table_pin_code")
       .eq("organization_id", qr.organization_id)
       .maybeSingle(),
+    resolveSafeMenuSharePath(
+      admin,
+      qr.organization_id,
+      qr.outlet_id,
+      qr.resource_type,
+      rawToken,
+    ),
   ]);
   const onlinePaymentsEnabled = Boolean(
     flagRes.data?.is_enabled &&
@@ -311,7 +350,7 @@ async function CustomerQrContent({
       <header className="overflow-hidden rounded-3xl border border-border bg-surface shadow-xs">
         <div
           className={`relative flex flex-col justify-end overflow-hidden bg-gradient-to-br from-[#0b2545] via-[#0d3268] to-[#0a192f] px-5 text-white ${
-            bannerUrl ? "min-h-44 pb-5 pt-16 sm:min-h-52" : "py-5"
+            bannerUrl ? "min-h-44 pb-5 pt-16 sm:min-h-52" : "pb-5 pt-14"
           }`}
         >
           {bannerUrl && (
@@ -324,6 +363,13 @@ async function CustomerQrContent({
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
             </>
+          )}
+
+          {safeSharePath && (
+            <ShareMenuButton
+              venueName={venueDisplayName}
+              sharePath={safeSharePath}
+            />
           )}
 
           <span className="absolute right-3.5 top-3.5 z-10 shrink-0 rounded-full border border-white/25 bg-black/35 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-white/95 backdrop-blur-xs">
