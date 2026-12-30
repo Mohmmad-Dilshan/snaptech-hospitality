@@ -165,6 +165,45 @@ function QtyControl({
   );
 }
 
+function ActiveOrdersBanner({
+  orderNumbers,
+  loading,
+  copy,
+  onOpen,
+}: Readonly<{
+  orderNumbers: readonly string[];
+  loading: boolean;
+  copy: (typeof CUSTOMER_COPY)[CustomerLang];
+  onOpen: () => void;
+}>) {
+  const count = orderNumbers.length;
+  if (count === 0) return null;
+  const title = count > 1 ? copy.ordersPlaced(count) : copy.activeOrderPlaced;
+  const actionLabel = count > 1 ? copy.trackAllOrders(count) : copy.trackOrder;
+  const subtitle = orderNumbers.slice(0, 3).join(" · ");
+  const overflow = count > 3 ? ` +${count - 3}` : "";
+
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-soft px-4 py-3">
+      <div className="min-w-0">
+        <p className="text-xs font-bold text-primary">{title}</p>
+        <p className="truncate font-mono text-[11px] font-semibold text-foreground">
+          {subtitle}
+          {overflow}
+        </p>
+      </div>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={onOpen}
+        className="btn-primary !h-8 shrink-0 !px-3 !text-xs"
+      >
+        {loading ? copy.sending : actionLabel}
+      </button>
+    </div>
+  );
+}
+
 export function CustomerMenuCart({
   token,
   items,
@@ -536,44 +575,18 @@ export function CustomerMenuCart({
   const hasActiveFilters =
     Boolean(search.trim()) || category !== "All" || vegOnly || offersOnly;
 
-  const savedOrderCount = savedOrderNumbers.length;
-  const bannerTitle =
-    savedOrderCount > 1
-      ? copy.ordersPlaced(savedOrderCount)
-      : copy.activeOrderPlaced;
-  const bannerAction =
-    savedOrderCount > 1
-      ? copy.trackAllOrders(savedOrderCount)
-      : copy.trackOrder;
-  const bannerSubtitle = savedOrderNumbers.slice(0, 3).join(" · ");
-  const bannerOverflow =
-    savedOrderCount > 3 ? ` +${savedOrderCount - 3}` : "";
-
   return (
     <div className="space-y-4 pb-32">
       {/* Optional quick service bar */}
       {showQuickService && <QuickServiceBar token={token} lang={lang} />}
 
       {/* Return-to-active-orders banner */}
-      {savedOrderCount > 0 && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary-soft px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-primary">{bannerTitle}</p>
-            <p className="truncate font-mono text-[11px] font-semibold text-foreground">
-              {bannerSubtitle}
-              {bannerOverflow}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={loadingSavedOrder}
-            onClick={() => void openSavedOrderTracker()}
-            className="btn-primary !h-8 shrink-0 !px-3 !text-xs"
-          >
-            {loadingSavedOrder ? copy.sending : bannerAction}
-          </button>
-        </div>
-      )}
+      <ActiveOrdersBanner
+        orderNumbers={savedOrderNumbers}
+        loading={loadingSavedOrder}
+        copy={copy}
+        onOpen={() => void openSavedOrderTracker()}
+      />
 
       {/* Today's Offers & Specials Strip */}
       {featuredOrOfferItems.length > 0 && !search.trim() && (
