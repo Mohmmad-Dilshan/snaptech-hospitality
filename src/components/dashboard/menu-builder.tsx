@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { downloadCsv } from "@/lib/export/csv";
+import { AppModal, ConfirmDeleteModal } from "@/components/shared/app-modal";
 import {
   MenuItemFormFields,
   SUGGESTED_CATEGORIES,
@@ -155,7 +156,8 @@ export function MenuBuilder({
 }>) {
   const formRef = useRef<HTMLFormElement | null>(null);
   const [busy, startTransition] = useTransition();
-  const [showAddForm, setShowAddForm] = useState(items.length === 0);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<LiveMenuItemRow | null>(null);
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -319,67 +321,28 @@ export function MenuBuilder({
         ))}
       </div>
 
-      {/* Collapsible Add Dish Panel */}
-      <div className="surface-panel rounded-2xl p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-              <Plus className="h-4 w-4" />
-            </span>
-            <div>
-              <h2 className="text-sm font-bold text-foreground">Add Menu Item</h2>
-              <p className="text-xs text-muted">
-                Photos, offers/% OFF, badges, GST &amp; prep time update live on QR menu.
-              </p>
-            </div>
+      {/* Compact Add Dish Header Bar (opens modal popup) */}
+      <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+            <Plus className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold text-foreground">Menu Items</h2>
+            <p className="text-xs text-muted">
+              Photos, offers/% OFF, badges, GST &amp; prep time update live on QR menu.
+            </p>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setShowAddForm((prev) => !prev)}
-            className={showAddForm ? "btn-secondary !h-9 !px-3.5 !text-xs" : "btn-primary !h-9 !px-4 !text-xs"}
-          >
-            {showAddForm ? (
-              <>
-                <ChevronUp className="h-3.5 w-3.5" />
-                <span>Hide Form</span>
-              </>
-            ) : (
-              <>
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add New Dish</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-80" />
-              </>
-            )}
-          </button>
         </div>
 
-        {showAddForm && (
-          <form ref={formRef} action={formAction} className="space-y-5 border-t border-border pt-4">
-            {state?.message && !state.ok && (
-              <output className={`block rounded-xl border px-4 py-2.5 text-sm font-medium ${feedbackClass(false)}`}>
-                {state.message}
-              </output>
-            )}
-
-            <MenuItemFormFields
-              key={formKey}
-              idPrefix="add"
-              categorySuggestions={categorySuggestions}
-              onPhotoBusyChange={setPhotoBusy}
-            />
-
-            <button
-              type="submit"
-              disabled={pending || photoBusy}
-              className="btn-primary h-11 w-full sm:w-auto sm:px-6"
-            >
-              {(pending || photoBusy) && <Loader2 className="h-4 w-4 animate-spin" />}
-              {!pending && !photoBusy && <Plus className="h-4 w-4" />}
-              {getSubmitLabel(photoBusy, pending, "Add to live menu")}
-            </button>
-          </form>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowAddForm(true)}
+          className="btn-primary !h-9 w-full !px-4 !text-xs sm:w-auto"
+        >
+          <Plus className="h-4 w-4" />
+          <span>Add New Dish</span>
+        </button>
       </div>
 
       {/* Global feedback banner */}
@@ -398,15 +361,15 @@ export function MenuBuilder({
       )}
 
       {/* Pro Catalog Toolbar + Grid */}
-      <div className="surface-panel rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+      <div className="surface-panel rounded-2xl p-4 sm:p-6 space-y-3.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
             {STATUS_TABS.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => setStatusFilter(tab.key)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   statusFilter === tab.key
                     ? "bg-primary text-white"
                     : "bg-background text-muted hover:text-foreground"
@@ -417,70 +380,72 @@ export function MenuBuilder({
             ))}
           </div>
 
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <div className="relative flex-1 sm:w-52 sm:flex-none">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-56">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search dish, category, badge..."
-                className="input-field !py-1.5 !pl-8 !text-xs"
+                className="input-field !h-9 w-full !py-1.5 !pl-8 !text-xs"
               />
             </div>
 
-            <select
-              value={sortBy}
-              aria-label="Sort menu items"
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              className="rounded-xl border border-border bg-surface px-2.5 py-1.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
-            >
-              {SORT_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <select
+                value={sortBy}
+                aria-label="Sort menu items"
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                className="h-9 min-w-0 flex-1 rounded-xl border border-border bg-surface px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary sm:flex-none"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
 
-            <button
-              type="button"
-              onClick={() => setGroupByCategory((prev) => !prev)}
-              aria-pressed={groupByCategory}
-              title="Toggle category-grouped view vs flat grid"
-              className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                groupByCategory
-                  ? "border-primary bg-primary-soft text-primary"
-                  : "border-border bg-surface text-muted hover:text-foreground"
-              }`}
-            >
-              {groupByCategory ? (
-                <Layers className="h-3.5 w-3.5" />
-              ) : (
-                <LayoutGrid className="h-3.5 w-3.5" />
-              )}
-              <span>{groupByCategory ? "Grouped" : "Flat"}</span>
-            </button>
+              <button
+                type="button"
+                onClick={() => setGroupByCategory((prev) => !prev)}
+                aria-pressed={groupByCategory}
+                title="Toggle category-grouped view vs flat grid"
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors ${
+                  groupByCategory
+                    ? "border-primary bg-primary-soft text-primary"
+                    : "border-border bg-surface text-muted hover:text-foreground"
+                }`}
+              >
+                {groupByCategory ? (
+                  <Layers className="h-3.5 w-3.5" />
+                ) : (
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                )}
+                <span>{groupByCategory ? "Grouped" : "Flat"}</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={filtered.length === 0}
-              onClick={handleExportCsv}
-              className="btn-secondary !h-8 !px-3 !text-xs disabled:opacity-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>CSV</span>
-            </button>
+              <button
+                type="button"
+                disabled={filtered.length === 0}
+                onClick={handleExportCsv}
+                className="btn-secondary !h-9 shrink-0 !px-3 !text-xs disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>CSV</span>
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Dietary filter + bulk actions row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col gap-2.5 border-t border-border/70 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap sm:pb-0">
             {DIETARY_TABS.map((dt) => (
               <button
                 key={dt.key}
                 type="button"
                 onClick={() => setDietaryFilter(dt.key)}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                   dietaryFilter === dt.key
                     ? "border-primary bg-primary-soft text-primary"
                     : "border-border bg-surface text-muted hover:text-foreground"
@@ -583,7 +548,7 @@ export function MenuBuilder({
                 </p>
                 <p className="mt-1 text-xs text-muted">
                   {items.length === 0
-                    ? "Add your first dish or drink using the form above."
+                    ? "Tap Add New Dish to publish your first dish or drink."
                     : "Try clearing your search or switching filters."}
                 </p>
               </div>
@@ -612,9 +577,7 @@ export function MenuBuilder({
                 setEditMessage(null);
                 setEditingItem(target);
               }}
-              onDelete={(target) =>
-                runAction(() => deleteMenuItemAction(target.id))
-              }
+              onDelete={(target) => setDeleteTarget(target)}
             />
           );
 
@@ -667,30 +630,59 @@ export function MenuBuilder({
         })()}
       </div>
 
-      {/* Edit Modal */}
-      {editingItem && (
-        <dialog
-          open
-          aria-modal="true"
-          aria-label={`Edit ${editingItem.name}`}
-          className="fixed inset-0 z-50 m-0 flex h-full w-full max-w-none items-center justify-center border-0 bg-black/45 p-4 backdrop-blur-[2px]"
-        >
-          <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <div>
-                <h2 className="text-base font-bold text-foreground">Edit Dish</h2>
-                <p className="text-xs text-muted">{editingItem.name}</p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close edit dialog"
-                onClick={() => setEditingItem(null)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border text-foreground hover:bg-surface-subtle"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+      {/* Add Dish Modal */}
+      <AppModal
+        open={showAddForm}
+        title="Add New Dish"
+        subtitle="Photos, offers/% OFF, badges, GST & prep time update live on QR menu."
+        onClose={() => setShowAddForm(false)}
+        maxWidth="2xl"
+      >
+        <form ref={formRef} action={formAction} className="space-y-5">
+          {state?.message && !state.ok && (
+            <output className={`block rounded-xl border px-4 py-2.5 text-sm font-medium ${feedbackClass(false)}`}>
+              {state.message}
+            </output>
+          )}
 
+          <MenuItemFormFields
+            key={formKey}
+            idPrefix="add"
+            categorySuggestions={categorySuggestions}
+            onPhotoBusyChange={setPhotoBusy}
+          />
+
+          <div className="flex flex-wrap justify-end gap-2.5 border-t border-border pt-4">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="btn-secondary !h-10 !px-4 !text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={pending || photoBusy}
+              className="btn-primary !h-10 !px-5 !text-xs"
+            >
+              {(pending || photoBusy) && <Loader2 className="h-4 w-4 animate-spin" />}
+              {!pending && !photoBusy && <Plus className="h-4 w-4" />}
+              {getSubmitLabel(photoBusy, pending, "Add to live menu")}
+            </button>
+          </div>
+        </form>
+      </AppModal>
+
+      {/* Edit Dish Modal */}
+      <AppModal
+        open={Boolean(editingItem)}
+        title="Edit Dish"
+        subtitle={editingItem?.name}
+        onClose={() => setEditingItem(null)}
+        maxWidth="2xl"
+      >
+        {editingItem && (
+          <form onSubmit={handleEditSubmit} className="space-y-5">
             {editMessage && !editMessage.ok && (
               <div
                 role="alert"
@@ -700,51 +692,66 @@ export function MenuBuilder({
               </div>
             )}
 
-            <form onSubmit={handleEditSubmit} className="space-y-5">
-              <MenuItemFormFields
-                key={editingItem.id}
-                idPrefix="edit"
-                categorySuggestions={categorySuggestions}
-                onPhotoBusyChange={setEditPhotoBusy}
-                defaults={{
-                  name: editingItem.name,
-                  categoryName: editingItem.categoryName,
-                  priceRupees: String(editingItem.basePriceMinorUnits / 100),
-                  compareAtPriceRupees:
-                    editingItem.compareAtPriceMinorUnits != null
-                      ? String(editingItem.compareAtPriceMinorUnits / 100)
-                      : "",
-                  dietaryType: editingItem.dietaryType,
-                  gstPercent: String(editingItem.taxRateBasisPoints / 100),
-                  prepTimeMinutes: String(editingItem.prepTimeMinutes),
-                  badgeLabel: editingItem.badgeLabel ?? "",
-                  isFeatured: editingItem.isFeatured,
-                  description: editingItem.description ?? "",
-                  imageUrl: editingItem.imageUrl,
-                }}
-              />
+            <MenuItemFormFields
+              key={editingItem.id}
+              idPrefix="edit"
+              categorySuggestions={categorySuggestions}
+              onPhotoBusyChange={setEditPhotoBusy}
+              defaults={{
+                name: editingItem.name,
+                categoryName: editingItem.categoryName,
+                priceRupees: String(editingItem.basePriceMinorUnits / 100),
+                compareAtPriceRupees:
+                  editingItem.compareAtPriceMinorUnits != null
+                    ? String(editingItem.compareAtPriceMinorUnits / 100)
+                    : "",
+                dietaryType: editingItem.dietaryType,
+                gstPercent: String(editingItem.taxRateBasisPoints / 100),
+                prepTimeMinutes: String(editingItem.prepTimeMinutes),
+                badgeLabel: editingItem.badgeLabel ?? "",
+                isFeatured: editingItem.isFeatured,
+                description: editingItem.description ?? "",
+                imageUrl: editingItem.imageUrl,
+              }}
+            />
 
-              <div className="flex flex-wrap justify-end gap-2.5 border-t border-border pt-4">
-                <button
-                  type="button"
-                  onClick={() => setEditingItem(null)}
-                  className="btn-secondary"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingEdit || editPhotoBusy}
-                  className="btn-primary"
-                >
-                  {(savingEdit || editPhotoBusy) && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {getSubmitLabel(editPhotoBusy, savingEdit, "Save changes")}
-                </button>
-              </div>
-            </form>
-          </div>
-        </dialog>
-      )}
+            <div className="flex flex-wrap justify-end gap-2.5 border-t border-border pt-4">
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="btn-secondary !h-10 !px-4 !text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEdit || editPhotoBusy}
+                className="btn-primary !h-10 !px-5 !text-xs"
+              >
+                {(savingEdit || editPhotoBusy) && <Loader2 className="h-4 w-4 animate-spin" />}
+                {getSubmitLabel(editPhotoBusy, savingEdit, "Save changes")}
+              </button>
+            </div>
+          </form>
+        )}
+      </AppModal>
+
+      {/* Delete Dish Modal */}
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Delete Dish"
+        itemName={deleteTarget?.name ?? ""}
+        description="This item will be permanently removed from your live QR menu."
+        confirmLabel="Delete Dish"
+        busy={busy}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          const targetId = deleteTarget.id;
+          setDeleteTarget(null);
+          runAction(() => deleteMenuItemAction(targetId));
+        }}
+      />
     </div>
   );
 }

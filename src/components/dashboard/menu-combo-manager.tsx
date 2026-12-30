@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatINR } from "@/lib/money";
 import { buildOptimizedCloudinaryUrl } from "@/lib/storage/cloudinary-url";
+import { AppModal, ConfirmDeleteModal } from "@/components/shared/app-modal";
 import { DietaryMark } from "@/components/shared/dietary-mark";
 import { DishPhotoUploader } from "@/components/dashboard/dish-photo-uploader";
 import type { LiveMenuItemRow } from "@/components/dashboard/menu-builder";
@@ -48,7 +49,6 @@ function ComboCard({
   onToggle: () => void;
   onDelete: () => void;
 }>) {
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const discount = computeDiscountInfo(
     item.basePriceMinorUnits,
     item.compareAtPriceMinorUnits,
@@ -100,7 +100,7 @@ function ComboCard({
         </div>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border/70 pt-2.5 sm:border-t-0 sm:pt-0">
         <button
           type="button"
           disabled={busy}
@@ -114,35 +114,15 @@ function ComboCard({
           {item.isAvailable ? "Live" : "Sold Out"}
         </button>
 
-        {confirmDelete ? (
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onDelete}
-              className="h-8 rounded-xl bg-danger px-3 text-[11px] font-bold text-white disabled:opacity-50"
-            >
-              Confirm Delete
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(false)}
-              className="h-8 rounded-xl border border-border bg-surface px-2.5 text-[11px] font-semibold text-muted"
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setConfirmDelete(true)}
-            aria-label={`Delete combo ${item.name}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border bg-surface text-muted hover:border-danger/30 hover:text-danger disabled:opacity-50"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        )}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onDelete}
+          aria-label={`Delete combo ${item.name}`}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border bg-surface text-muted hover:border-danger/30 hover:text-danger disabled:opacity-50"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
       </div>
     </article>
   );
@@ -157,6 +137,7 @@ export function MenuComboManager({
   const [pending, startTransition] = useTransition();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LiveMenuItemRow | null>(null);
 
   const combos = useMemo(() => items.filter(isComboMenuItem), [items]);
   const pickableItems = useMemo(
@@ -164,7 +145,7 @@ export function MenuComboManager({
     [items],
   );
 
-  const [builderOpen, setBuilderOpen] = useState(combos.length === 0);
+  const [builderOpen, setBuilderOpen] = useState(false);
   const [dishSearch, setDishSearch] = useState("");
   const [selectedQty, setSelectedQty] = useState<Record<string, number>>({});
   const [comboName, setComboName] = useState("");
@@ -294,14 +275,17 @@ export function MenuComboManager({
   return (
     <div className="space-y-4">
       {/* Header bar */}
-      <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
-        <div className="flex items-center gap-3">
+      <div className="surface-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 sm:p-5">
+        <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
             <Sparkles className="h-5 w-5" />
           </span>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-sm font-bold text-foreground">
-              Combo Offers ({combos.length})
+              Combo Offers{" "}
+              <span className="text-xs font-semibold text-muted tabular-nums">
+                ({combos.length})
+              </span>
             </h3>
             <p className="text-xs text-muted">
               Bundle dishes (e.g. Burger + Fries + Coke) with auto cut-price &amp; % OFF badge on QR menu.
@@ -311,11 +295,14 @@ export function MenuComboManager({
 
         <button
           type="button"
-          onClick={() => setBuilderOpen((v) => !v)}
-          className="btn-primary !h-9 !px-4 !text-xs"
+          onClick={() => {
+            setFeedback(null);
+            setBuilderOpen(true);
+          }}
+          className="btn-primary !h-9 w-full !px-4 !text-xs sm:w-auto"
         >
           <PackagePlus className="h-4 w-4" />
-          <span>{builderOpen ? "Hide Builder" : "New Combo Offer"}</span>
+          <span>New Combo Offer</span>
         </button>
       </div>
 
@@ -331,13 +318,51 @@ export function MenuComboManager({
         </output>
       )}
 
-      {/* Visual Combo Builder */}
-      {builderOpen && (
-        <form onSubmit={handleCreateCombo} className="surface-panel rounded-2xl p-5 space-y-5">
+      {/* Existing Combos List */}
+      {combos.length === 0 ? (
+        <div className="surface-panel rounded-2xl p-8 text-center space-y-2.5">
+          <PackagePlus className="mx-auto h-7 w-7 text-muted/60" />
+          <p className="text-sm font-semibold text-foreground">No combo offers yet</p>
+          <p className="mx-auto max-w-sm text-xs text-muted">
+            Create your first combo and it will show live in{" "}
+            <strong>Today&apos;s Specials &amp; Offers</strong> on your QR menu.
+          </p>
+          <button
+            type="button"
+            onClick={() => setBuilderOpen(true)}
+            className="btn-primary !h-9 !px-4 !text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Create First Combo</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {combos.map((item) => (
+            <ComboCard
+              key={item.id}
+              item={item}
+              busy={pending && busyId === item.id}
+              onToggle={() => handleToggle(item)}
+              onDelete={() => setDeleteTarget(item)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* New Combo Offer Modal */}
+      <AppModal
+        open={builderOpen}
+        title="New Combo Offer"
+        subtitle="Pick dishes, set an offer price, and publish live to your QR menu."
+        onClose={() => setBuilderOpen(false)}
+        maxWidth="2xl"
+      >
+        <form onSubmit={handleCreateCombo} className="space-y-5">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-bold uppercase tracking-wider text-foreground">
-                1. Pick dishes included in this combo ({selections.length} selected)
+                1. Pick dishes included ({selections.length} selected)
               </p>
               {autoRegularPaise > 0 && (
                 <span className="rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold text-primary tabular-nums">
@@ -363,7 +388,7 @@ export function MenuComboManager({
                 Add individual dishes first — or enter a combo manually with its MRP below.
               </p>
             ) : (
-              <div className="grid max-h-60 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid max-h-52 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
                 {filteredPickable.map((dish) => {
                   const qty = selectedQty[dish.id] ?? 0;
                   const active = qty > 0;
@@ -524,13 +549,20 @@ export function MenuComboManager({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3.5">
             <button
               type="button"
               onClick={resetBuilder}
               className="btn-secondary !h-9 !px-4 !text-xs"
             >
               Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => setBuilderOpen(false)}
+              className="btn-secondary !h-9 !px-4 !text-xs"
+            >
+              Cancel
             </button>
             <button
               type="submit"
@@ -542,31 +574,27 @@ export function MenuComboManager({
               ) : (
                 <PackagePlus className="h-3.5 w-3.5" />
               )}
-              <span>Publish Combo Offer</span>
+              <span>Publish Combo</span>
             </button>
           </div>
         </form>
-      )}
+      </AppModal>
 
-      {/* Existing Combos List */}
-      {combos.length === 0 ? (
-        <div className="surface-panel rounded-2xl p-6 text-center text-xs text-muted">
-          No combo offers yet — create your first combo above and it will show live in{" "}
-          <strong>Today&apos;s Specials &amp; Offers</strong> on your QR menu.
-        </div>
-      ) : (
-        <div className="grid gap-3">
-          {combos.map((item) => (
-            <ComboCard
-              key={item.id}
-              item={item}
-              busy={pending && busyId === item.id}
-              onToggle={() => handleToggle(item)}
-              onDelete={() => handleDelete(item)}
-            />
-          ))}
-        </div>
-      )}
+      <ConfirmDeleteModal
+        open={Boolean(deleteTarget)}
+        title="Delete Combo Offer"
+        itemName={deleteTarget?.name ?? ""}
+        description="This combo offer will be removed from your live QR menu immediately."
+        confirmLabel="Delete Combo"
+        busy={pending && Boolean(deleteTarget) && busyId === deleteTarget?.id}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (!deleteTarget) return;
+          const target = deleteTarget;
+          setDeleteTarget(null);
+          handleDelete(target);
+        }}
+      />
     </div>
   );
 }
