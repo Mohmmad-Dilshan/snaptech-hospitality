@@ -35,6 +35,133 @@ const ALL_INCLUDED_FEATURES: readonly string[] = [
   "Business App (Mobile & PC PWA)",
 ];
 
+function getCycleBadgeLabel(featured: boolean, key: BillingCycle): string | null {
+  if (featured) return "Most Popular";
+  if (key === "12m") return "Best Value";
+  return null;
+}
+
+function CycleCard({
+  item,
+  basePlan,
+  featured,
+  trialDays,
+  mode,
+  upgradesEnabled,
+  canRequest,
+  pending,
+  onRequestPlan,
+}: Readonly<{
+  item: (typeof BILLING_CYCLES)[number];
+  basePlan: PlanEntitlements;
+  featured: boolean;
+  trialDays: number;
+  mode: "marketing" | "dashboard";
+  upgradesEnabled: boolean;
+  canRequest: boolean;
+  pending: boolean;
+  onRequestPlan?: (planCode: string, cycle: BillingCycle) => void;
+}>) {
+  const pricing = computeCyclePricing(basePlan, item.key);
+  const cardClass = featured
+    ? "border-primary bg-admin-bg text-white shadow-xl"
+    : "border-border bg-surface text-foreground";
+  const mutedClass = featured ? "text-white/70" : "text-muted";
+  const badgeLabel = getCycleBadgeLabel(featured, item.key);
+
+  const badgeTone = featured
+    ? "bg-[#0071e3]/30 text-sky-300"
+    : "bg-success/10 text-success";
+  const savingsTone = featured
+    ? "bg-emerald-500/20 text-emerald-300"
+    : "bg-success/10 text-success";
+  const neutralPillTone = featured
+    ? "bg-white/10 text-white/80"
+    : "bg-surface-subtle text-muted";
+
+  return (
+    <div className={`flex flex-col justify-between gap-5 rounded-2xl border p-6 ${cardClass}`}>
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-base font-bold">{item.label}</h3>
+          {badgeLabel && (
+            <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${badgeTone}`}>
+              {badgeLabel}
+            </span>
+          )}
+        </div>
+        <p className={`mt-1 text-xs ${mutedClass}`}>
+          {CYCLE_TAGLINES[item.key]}
+        </p>
+
+        <div className="mt-5">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <p className="text-3xl font-extrabold tracking-tight tabular-nums">
+              {formatMoneyShort(pricing.totalMinorUnits)}
+            </p>
+            {pricing.hasDiscount && (
+              <span className={`text-sm font-medium line-through tabular-nums ${mutedClass}`}>
+                {formatMoneyShort(pricing.regularMinorUnits)}
+              </span>
+            )}
+          </div>
+
+          <p className={`mt-1 text-xs font-medium ${mutedClass}`}>
+            {item.months === 1 ? "per month" : `for ${item.label.toLowerCase()} · `}
+            {item.months > 1 && (
+              <strong className={featured ? "text-white" : "text-foreground"}>
+                {formatMoneyShort(pricing.effectiveMonthlyMinorUnits)}/mo
+              </strong>
+            )}
+          </p>
+
+          {pricing.hasDiscount ? (
+            <span className={`mt-2.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${savingsTone}`}>
+              Save {formatMoneyShort(pricing.savingsMinorUnits)} ({pricing.discountPercent}% OFF)
+            </span>
+          ) : (
+            <span className={`mt-2.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${neutralPillTone}`}>
+              No long commitment
+            </span>
+          )}
+        </div>
+
+        <p className={`mt-4 border-t pt-3 text-[11px] font-semibold ${featured ? "border-white/15 text-sky-300" : "border-border/80 text-primary"}`}>
+          All features included · Unlimited team
+        </p>
+      </div>
+
+      {mode === "marketing" && (
+        <Link
+          href="/register"
+          className={`block rounded-xl py-2.5 text-center text-xs font-bold transition-colors ${
+            featured
+              ? "bg-white text-foreground hover:bg-white/90"
+              : "bg-primary text-white hover:bg-primary-dark"
+          }`}
+        >
+          Start {trialDays}-Day Free Trial
+        </Link>
+      )}
+
+      {mode === "dashboard" && upgradesEnabled && canRequest && onRequestPlan && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => onRequestPlan(basePlan.code, item.key)}
+          className={`h-10 w-full rounded-xl text-xs font-bold transition-colors disabled:opacity-50 ${
+            featured
+              ? "bg-[#0071e3] text-white hover:bg-[#005bb5]"
+              : "bg-primary text-white hover:bg-primary/90"
+          }`}
+        >
+          {pending ? "Sending..." : `Choose ${item.label}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function PricingCycleCards({
   plans,
   mode,
@@ -79,123 +206,20 @@ export function PricingCycleCards({
 
       {/* 4 Clear Billing Cycle Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {BILLING_CYCLES.map((item) => {
-          const pricing = computeCyclePricing(basePlan, item.key);
-          const featured = item.key === defaultCycle;
-          const cardClass = featured
-            ? "border-primary bg-admin-bg text-white shadow-xl"
-            : "border-border bg-surface text-foreground";
-          const mutedClass = featured ? "text-white/70" : "text-muted";
-          let badgeLabel: string | null = null;
-          if (featured) {
-            badgeLabel = "Most Popular";
-          } else if (item.key === "12m") {
-            badgeLabel = "Best Value";
-          }
-
-          return (
-            <div
-              key={item.key}
-              className={`flex flex-col justify-between gap-5 rounded-2xl border p-6 ${cardClass}`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold">{item.label}</h3>
-                  {badgeLabel && (
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                        featured
-                          ? "bg-[#0071e3]/30 text-sky-300"
-                          : "bg-success/10 text-success"
-                      }`}
-                    >
-                      {badgeLabel}
-                    </span>
-                  )}
-                </div>
-                <p className={`mt-1 text-xs ${mutedClass}`}>
-                  {CYCLE_TAGLINES[item.key]}
-                </p>
-
-                <div className="mt-5">
-                  <div className="flex flex-wrap items-baseline gap-2">
-                    <p className="text-3xl font-extrabold tracking-tight tabular-nums">
-                      {formatMoneyShort(pricing.totalMinorUnits)}
-                    </p>
-                    {pricing.hasDiscount && (
-                      <span className={`text-sm font-medium line-through tabular-nums ${mutedClass}`}>
-                        {formatMoneyShort(pricing.regularMinorUnits)}
-                      </span>
-                    )}
-                  </div>
-
-                  <p className={`mt-1 text-xs font-medium ${mutedClass}`}>
-                    {item.months === 1
-                      ? "per month"
-                      : `for ${item.label.toLowerCase()} · `}
-                    {item.months > 1 && (
-                      <strong className={featured ? "text-white" : "text-foreground"}>
-                        {formatMoneyShort(pricing.effectiveMonthlyMinorUnits)}/mo
-                      </strong>
-                    )}
-                  </p>
-
-                  {pricing.hasDiscount ? (
-                    <span
-                      className={`mt-2.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
-                        featured
-                          ? "bg-emerald-500/20 text-emerald-300"
-                          : "bg-success/10 text-success"
-                      }`}
-                    >
-                      Save {formatMoneyShort(pricing.savingsMinorUnits)} ({pricing.discountPercent}% OFF)
-                    </span>
-                  ) : (
-                    <span
-                      className={`mt-2.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                        featured ? "bg-white/10 text-white/80" : "bg-surface-subtle text-muted"
-                      }`}
-                    >
-                      No long commitment
-                    </span>
-                  )}
-                </div>
-
-                <p className={`mt-4 border-t pt-3 text-[11px] font-semibold ${featured ? "border-white/15 text-sky-300" : "border-border/80 text-primary"}`}>
-                  All features included · Unlimited team
-                </p>
-              </div>
-
-              {mode === "marketing" && (
-                <Link
-                  href="/register"
-                  className={`block rounded-xl py-2.5 text-center text-xs font-bold transition-colors ${
-                    featured
-                      ? "bg-white text-foreground hover:bg-white/90"
-                      : "bg-primary text-white hover:bg-primary-dark"
-                  }`}
-                >
-                  Start {trialDays}-Day Free Trial
-                </Link>
-              )}
-
-              {mode === "dashboard" && upgradesEnabled && canRequest && onRequestPlan && (
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => onRequestPlan(basePlan.code, item.key)}
-                  className={`h-10 w-full rounded-xl text-xs font-bold transition-colors disabled:opacity-50 ${
-                    featured
-                      ? "bg-[#0071e3] text-white hover:bg-[#005bb5]"
-                      : "bg-primary text-white hover:bg-primary/90"
-                  }`}
-                >
-                  {pending ? "Sending..." : `Choose ${item.label}`}
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {BILLING_CYCLES.map((item) => (
+          <CycleCard
+            key={item.key}
+            item={item}
+            basePlan={basePlan}
+            featured={item.key === defaultCycle}
+            trialDays={trialDays}
+            mode={mode}
+            upgradesEnabled={upgradesEnabled}
+            canRequest={canRequest}
+            pending={pending}
+            onRequestPlan={onRequestPlan}
+          />
+        ))}
       </div>
 
       {/* Single Clean All-Inclusive Checklist */}
