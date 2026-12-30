@@ -12,7 +12,9 @@ import {
   type PublicMenuItem,
 } from "@/components/customer/customer-menu-cart";
 import { VenueSocialIcons } from "@/components/customer/venue-social-icons";
+import { GoogleReviewBanner } from "@/components/customer/google-review-banner";
 import { resolveVenueSocialLinks } from "@/lib/social/links";
+import { isSafeGoogleReviewUrl } from "@/modules/reviews/templates";
 import {
   DEFAULT_LOYALTY_CONFIG,
   resolveMainMenuOrderMode,
@@ -271,6 +273,10 @@ async function CustomerQrContent({
     facebookUrl: branding?.facebook_url ?? null,
   };
   const hasSocialLinks = resolveVenueSocialLinks(socialLinks).length > 0;
+  const safeGoogleReviewUrl = isSafeGoogleReviewUrl(socialLinks.mapsUrl)
+    ? socialLinks.mapsUrl!.trim()
+    : null;
+  const venueDisplayName = orgName ?? "our venue";
 
   return (
     <div className="w-full max-w-xl space-y-4">
@@ -355,10 +361,19 @@ async function CustomerQrContent({
         </div>
       </header>
 
+      {safeGoogleReviewUrl && (
+        <GoogleReviewBanner
+          venueName={venueDisplayName}
+          reviewUrl={safeGoogleReviewUrl}
+        />
+      )}
+
       <CustomerMenuCart
         token={rawToken}
         items={items}
         tableLabel={qr.label}
+        venueName={venueDisplayName}
+        googleReviewUrl={safeGoogleReviewUrl}
         showQuickService={showQuickService}
         onlinePaymentsEnabled={onlinePaymentsEnabled}
         orderingMode={orderingMode}

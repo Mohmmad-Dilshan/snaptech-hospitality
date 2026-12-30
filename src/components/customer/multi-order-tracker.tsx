@@ -36,6 +36,8 @@ export function MultiOrderTracker({
   orders,
   orderNumbers,
   tableLabel,
+  venueName,
+  googleReviewUrl,
   lang = "en",
   onlinePaymentsEnabled = false,
   onOrdersSynced,
@@ -45,6 +47,8 @@ export function MultiOrderTracker({
   orders: readonly TrackedOrder[];
   orderNumbers: readonly string[];
   tableLabel?: string;
+  venueName?: string;
+  googleReviewUrl?: string | null;
   lang?: CustomerLang;
   onlinePaymentsEnabled?: boolean;
   onOrdersSynced: (nextOrders: TrackedOrder[]) => void;
@@ -197,6 +201,8 @@ export function MultiOrderTracker({
         token={token}
         initialOrder={activeOrder}
         tableLabel={tableLabel}
+        venueName={venueName}
+        googleReviewUrl={googleReviewUrl}
         lang={lang}
         onlinePaymentsEnabled={onlinePaymentsEnabled}
         hideAutoPoll={showSwitcher}

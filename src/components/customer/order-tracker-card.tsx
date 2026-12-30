@@ -8,6 +8,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  ExternalLink,
   RefreshCw,
   Star,
   UtensilsCrossed,
@@ -15,6 +16,8 @@ import {
 } from "lucide-react";
 import { formatINR } from "@/lib/money";
 import { CUSTOMER_COPY, type CustomerLang } from "@/lib/i18n/customer";
+import { GoogleReviewModal } from "@/components/customer/google-review-modal";
+import { isSafeGoogleReviewUrl } from "@/modules/reviews/templates";
 
 interface RazorpayCheckoutInstance {
   open: () => void;
@@ -80,6 +83,8 @@ export function OrderTrackerCard({
   token,
   initialOrder,
   tableLabel,
+  venueName,
+  googleReviewUrl,
   lang = "en",
   onlinePaymentsEnabled = false,
   hideAutoPoll = false,
@@ -89,6 +94,8 @@ export function OrderTrackerCard({
   token: string;
   initialOrder: TrackedOrder;
   tableLabel?: string;
+  venueName?: string;
+  googleReviewUrl?: string | null;
   lang?: CustomerLang;
   onlinePaymentsEnabled?: boolean;
   hideAutoPoll?: boolean;
@@ -113,6 +120,11 @@ export function OrderTrackerCard({
   const [submittingRating, setSubmittingRating] = useState(false);
   const [ratingDone, setRatingDone] = useState(false);
   const [ratingError, setRatingError] = useState<string | null>(null);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+
+  const safeGoogleUrl = isSafeGoogleReviewUrl(googleReviewUrl)
+    ? googleReviewUrl!.trim()
+    : null;
 
   const isTerminal = TERMINAL_STATUSES.has(order.status);
 
@@ -457,7 +469,31 @@ export function OrderTrackerCard({
               )}
             </>
           )}
+          {safeGoogleUrl && (
+            <div className="border-t border-border pt-3">
+              <button
+                type="button"
+                onClick={() => setReviewModalOpen(true)}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 text-xs font-bold text-foreground transition-colors hover:border-amber-300 hover:bg-amber-50"
+              >
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                <span>Write &amp; Copy for Google</span>
+                <ExternalLink className="h-3.5 w-3.5 text-muted" />
+              </button>
+            </div>
+          )}
         </div>
+      )}
+
+      {reviewModalOpen && safeGoogleUrl && (
+        <GoogleReviewModal
+          open
+          venueName={venueName ?? "our venue"}
+          reviewUrl={safeGoogleUrl}
+          initialRating={rating > 0 ? rating : 5}
+          initialNote={comment}
+          onClose={() => setReviewModalOpen(false)}
+        />
       )}
     </div>
   );

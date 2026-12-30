@@ -60,6 +60,8 @@ interface CustomerMenuCartProps {
   readonly token: string;
   readonly items: readonly PublicMenuItem[];
   readonly tableLabel?: string;
+  readonly venueName?: string;
+  readonly googleReviewUrl?: string | null;
   readonly showQuickService?: boolean;
   readonly onlinePaymentsEnabled?: boolean;
   readonly orderingMode?: "dine_in" | "takeaway" | "view_only";
@@ -307,6 +309,8 @@ export function CustomerMenuCart({
   token,
   items,
   tableLabel,
+  venueName,
+  googleReviewUrl,
   showQuickService = false,
   onlinePaymentsEnabled = false,
   orderingMode = "dine_in",
@@ -722,6 +726,8 @@ export function CustomerMenuCart({
           orders={trackedOrders}
           orderNumbers={savedOrderNumbers}
           tableLabel={tableLabel}
+          venueName={venueName}
+          googleReviewUrl={googleReviewUrl}
           lang={lang}
           onlinePaymentsEnabled={onlinePaymentsEnabled}
           onOrdersSynced={(nextOrders) => {
