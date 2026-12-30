@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -18,6 +18,8 @@ import {
 
 export function GoogleReviewModal({
   open,
+  token,
+  orderNumber,
   venueName,
   reviewUrl,
   initialRating = 5,
@@ -25,6 +27,8 @@ export function GoogleReviewModal({
   onClose,
 }: Readonly<{
   open: boolean;
+  token?: string;
+  orderNumber?: string;
   venueName: string;
   reviewUrl: string;
   initialRating?: number;
@@ -41,6 +45,8 @@ export function GoogleReviewModal({
   const [variant, setVariant] = useState(0);
   const [manualText, setManualText] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const lastSavedKeyRef = useRef<string | null>(null);
 
   const safeUrl = isSafeGoogleReviewUrl(reviewUrl) ? reviewUrl.trim() : null;
   const tagPool = rating >= 4 ? REVIEW_TAGS : CONSTRUCTIVE_TAGS;
@@ -70,6 +76,33 @@ export function GoogleReviewModal({
     setManualText(null);
   };
 
+  const saveDraftToVenue = async () => {
+    if (!token) return;
+    const dedupeKey = `${rating}|${reviewText.trim()}`;
+    if (lastSavedKeyRef.current === dedupeKey) return;
+    lastSavedKeyRef.current = dedupeKey;
+    try {
+      const res = await fetch("/api/customer/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          orderNumber,
+          rating,
+          comment: reviewText.trim(),
+          source: "google",
+        }),
+      });
+      if (res.ok) {
+        setSavedNotice(true);
+      } else {
+        lastSavedKeyRef.current = null;
+      }
+    } catch {
+      lastSavedKeyRef.current = null;
+    }
+  };
+
   const copyToClipboard = async () => {
     try {
       await navigator.clipboard.writeText(reviewText);
@@ -82,8 +115,14 @@ export function GoogleReviewModal({
     }
   };
 
-  const handleCopyAndOpen = async () => {
+  const handleCopyOnly = async () => {
     await copyToClipboard();
+    void saveDraftToVenue();
+  };
+
+  const handleCopyAndOpen = () => {
+    void copyToClipboard();
+    void saveDraftToVenue();
     if (safeUrl) {
       globalThis.window.open(safeUrl, "_blank", "noopener,noreferrer");
     }
@@ -199,11 +238,18 @@ export function GoogleReviewModal({
           </p>
         </div>
 
+        {savedNotice && (
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-3 py-1 text-[11px] font-semibold text-success">
+            <Check className="h-3.5 w-3.5" />
+            <span>Also saved to venue feedback</span>
+          </p>
+        )}
+
         {/* 1-Click Actions */}
         <div className="grid gap-2 border-t border-border pt-3.5 sm:grid-cols-2">
           <button
             type="button"
-            onClick={() => void copyToClipboard()}
+            onClick={() => void handleCopyOnly()}
             className="btn-secondary !h-10 !text-xs"
           >
             {copied ? (
@@ -217,7 +263,7 @@ export function GoogleReviewModal({
           {safeUrl && (
             <button
               type="button"
-              onClick={() => void handleCopyAndOpen()}
+              onClick={handleCopyAndOpen}
               className="btn-primary !h-10 !text-xs"
             >
               <span>Copy &amp; Open Google</span>

@@ -20,6 +20,7 @@ import {
   type LoyaltyConfig,
 } from "@/modules/crm/loyalty";
 import type { GuestSummary } from "@/modules/crm/parse-guests";
+import { parseFeedbackSource } from "@/modules/reviews/templates";
 
 export interface FeedbackEntryRow {
   id: string;
@@ -240,7 +241,7 @@ export function CrmGuestsView({
         <section className="surface-panel space-y-3 rounded-2xl p-4 sm:p-6">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-foreground">
-              Recent Guest Ratings ({feedbackList.length})
+              Recent Guest Ratings &amp; Reviews ({feedbackList.length})
             </h2>
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
               <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
@@ -248,29 +249,39 @@ export function CrmGuestsView({
             </span>
           </div>
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {feedbackList.slice(0, 12).map((fb) => (
-              <div
-                key={fb.id}
-                className="space-y-1.5 rounded-xl border border-border bg-background/60 p-3.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex gap-0.5">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Star
-                        key={star}
-                        className={`h-3.5 w-3.5 ${
-                          star <= fb.rating ? "fill-amber-400 text-amber-400" : "text-border"
-                        }`}
-                      />
-                    ))}
+            {feedbackList.slice(0, 12).map((fb) => {
+              const parsed = parseFeedbackSource(fb.comment);
+              return (
+                <div
+                  key={fb.id}
+                  className="space-y-1.5 rounded-xl border border-border bg-background/60 p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex gap-0.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`h-3.5 w-3.5 ${
+                              star <= fb.rating ? "fill-amber-400 text-amber-400" : "text-border"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      {parsed.source === "google" && (
+                        <span className="rounded-full bg-primary-soft px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-primary">
+                          Google Draft
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-muted">{fb.createdAt.slice(0, 10)}</span>
                   </div>
-                  <span className="text-[10px] text-muted">{fb.createdAt.slice(0, 10)}</span>
+                  <p className="text-xs text-foreground">
+                    {parsed.text || "Rated via QR order tracker"}
+                  </p>
                 </div>
-                <p className="text-xs text-foreground">
-                  {fb.comment || "Rated via QR order tracker"}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

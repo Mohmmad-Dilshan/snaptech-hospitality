@@ -488,6 +488,8 @@ export function OrderTrackerCard({
       {reviewModalOpen && safeGoogleUrl && (
         <GoogleReviewModal
           open
+          token={token}
+          orderNumber={order.orderNumber}
           venueName={venueName ?? "our venue"}
           reviewUrl={safeGoogleUrl}
           initialRating={rating > 0 ? rating : 5}

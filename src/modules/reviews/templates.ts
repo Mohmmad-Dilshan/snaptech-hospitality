@@ -88,3 +88,25 @@ export function buildReviewDraft(input: {
   ];
   return constructiveTemplates[variantIdx]!;
 }
+
+export const GOOGLE_REVIEW_COMMENT_PREFIX = "[Google Review] ";
+
+export function formatGoogleReviewComment(text: string): string {
+  const clean = text.replaceAll(/\s+/g, " ").trim();
+  const maxBody = 500 - GOOGLE_REVIEW_COMMENT_PREFIX.length;
+  return `${GOOGLE_REVIEW_COMMENT_PREFIX}${clean.slice(0, maxBody)}`;
+}
+
+export function parseFeedbackSource(comment: string | null | undefined): {
+  source: "google" | "order";
+  text: string;
+} {
+  const raw = comment?.trim() ?? "";
+  if (raw.startsWith(GOOGLE_REVIEW_COMMENT_PREFIX)) {
+    return {
+      source: "google",
+      text: raw.slice(GOOGLE_REVIEW_COMMENT_PREFIX.length).trim(),
+    };
+  }
+  return { source: "order", text: raw };
+}

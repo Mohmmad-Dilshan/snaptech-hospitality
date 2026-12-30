@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  GOOGLE_REVIEW_COMMENT_PREFIX,
   buildReviewDraft,
+  formatGoogleReviewComment,
   isSafeGoogleReviewUrl,
+  parseFeedbackSource,
 } from "../src/modules/reviews/templates.ts";
 
 describe("Google review assistant helpers", () => {
@@ -48,5 +51,22 @@ describe("Google review assistant helpers", () => {
     assert.match(draft, /Spice Route/);
     assert.match(draft, /waiting time/);
     assert.match(draft, /Took 35 minutes\./);
+  });
+
+  it("formats and parses Google review feedback comments cleanly", () => {
+    const formatted = formatGoogleReviewComment("Great   coffee\nand warm staff!");
+    assert.equal(
+      formatted,
+      `${GOOGLE_REVIEW_COMMENT_PREFIX}Great coffee and warm staff!`,
+    );
+    assert.deepEqual(parseFeedbackSource(formatted), {
+      source: "google",
+      text: "Great coffee and warm staff!",
+    });
+    assert.deepEqual(parseFeedbackSource("Loved the paneer tikka"), {
+      source: "order",
+      text: "Loved the paneer tikka",
+    });
+    assert.equal(formatGoogleReviewComment("a".repeat(600)).length, 500);
   });
 });

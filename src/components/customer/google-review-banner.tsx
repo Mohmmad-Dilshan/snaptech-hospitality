@@ -5,9 +5,11 @@ import { ArrowRight, Star } from "lucide-react";
 import { GoogleReviewModal } from "@/components/customer/google-review-modal";
 
 export function GoogleReviewBanner({
+  token,
   venueName,
   reviewUrl,
 }: Readonly<{
+  token: string;
   venueName: string;
   reviewUrl: string;
 }>) {
@@ -43,6 +45,7 @@ export function GoogleReviewBanner({
       {open && (
         <GoogleReviewModal
           open
+          token={token}
           venueName={venueName}
           reviewUrl={reviewUrl}
           onClose={() => setOpen(false)}
