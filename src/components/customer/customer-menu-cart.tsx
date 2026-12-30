@@ -623,10 +623,15 @@ export function CustomerMenuCart({
     const cleanPin = tablePin.replaceAll(/\D/g, "");
     setPlacing(true);
     try {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? `ord_${crypto.randomUUID().replaceAll("-", "")}`
-          : `ord_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+      let randomPart: string;
+      if (typeof globalThis.crypto?.randomUUID === "function") {
+        randomPart = globalThis.crypto.randomUUID().replaceAll("-", "");
+      } else {
+        const bytes = new Uint8Array(12);
+        globalThis.crypto.getRandomValues(bytes);
+        randomPart = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      }
+      const idempotencyKey = `ord_${randomPart}`;
 
       const payload = {
         token,
