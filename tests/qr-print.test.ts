@@ -5,6 +5,7 @@ import {
   chunkPrintableCards,
   countA4Pages,
   expandCardCopies,
+  getFillPageCopies,
   getQrPrintLayout,
 } from "../src/lib/qr/print-layouts.ts";
 
@@ -31,9 +32,13 @@ describe("QR print layout engine", () => {
     assert.equal(countA4Pages(12, 12), 1);
   });
 
-  it("expands copies per QR safely within bounds", () => {
+  it("expands copies per QR safely within bounds and computes fill-page copies", () => {
     assert.deepEqual(expandCardCopies(["T1", "T2"], 2), ["T1", "T1", "T2", "T2"]);
-    assert.equal(expandCardCopies(["T1"], 99).length, 8);
+    assert.equal(expandCardCopies(["T1"], 99).length, 24);
     assert.equal(expandCardCopies(["T1"], 0).length, 1);
+    assert.equal(getFillPageCopies(1, 12), 12);
+    assert.equal(getFillPageCopies(2, 6), 3);
+    assert.equal(getFillPageCopies(3, 9), 3);
+    assert.equal(getFillPageCopies(0, 6), 1);
   });
 });

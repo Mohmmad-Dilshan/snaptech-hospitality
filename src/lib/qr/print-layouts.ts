@@ -163,7 +163,7 @@ export function expandCardCopies<T>(
   items: readonly T[],
   copiesPerQr: number,
 ): T[] {
-  const count = Math.min(8, Math.max(1, Math.round(copiesPerQr || 1)));
+  const count = Math.min(24, Math.max(1, Math.round(copiesPerQr || 1)));
   if (count === 1) return [...items];
   const expanded: T[] = [];
   for (const item of items) {
@@ -172,6 +172,11 @@ export function expandCardCopies<T>(
     }
   }
   return expanded;
+}
+
+export function getFillPageCopies(selectedCount: number, perPage: QrPerPage): number {
+  if (selectedCount <= 0) return 1;
+  return Math.max(1, Math.min(24, Math.floor(perPage / selectedCount) || 1));
 }
 
 export function countA4Pages(cardCount: number, perPage: QrPerPage): number {

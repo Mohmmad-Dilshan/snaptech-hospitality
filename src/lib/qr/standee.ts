@@ -482,37 +482,37 @@ function buildPrintCardSteps(isWifi: boolean): string {
 
 function buildBasePrintCss(layout: QrPrintLayoutSpec, showCutGuides: boolean): string {
   const cutRule = showCutGuides
-    ? "outline: 1px dashed #94a3b8; outline-offset: 1.5mm;"
+    ? "outline: 0.35mm dashed #94a3b8; outline-offset: 1mm;"
     : "";
   return `
     @page { size: A4 portrait; margin: 8mm; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f1f5f9; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .toolbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #0f172a; color: #fff; padding: 10px 16px; font-size: 13px; }
-    .toolbar strong { font-weight: 700; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; background: #f1f5f9; }
+    .toolbar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #0f172a; color: #fff; padding: 12px 16px; font-size: 14px; }
+    .toolbar strong { font-weight: 700; display: block; }
     .toolbar span { color: #cbd5e1; font-size: 12px; }
-    .print-btn { border: 0; border-radius: 8px; background: #0071e3; color: #fff; font-weight: 700; font-size: 12px; padding: 8px 14px; cursor: pointer; }
+    .print-btn { border: 0; border-radius: 10px; background: #0071e3; color: #fff; font-weight: 700; font-size: 13px; padding: 10px 16px; cursor: pointer; }
     .print-btn:hover { background: #005ec4; }
-    .page { width: 194mm; margin: 12px auto; background: #fff; padding: 4mm; box-shadow: 0 4px 18px rgba(15,23,42,0.08); page-break-after: always; break-after: page; }
+    .page { width: 100%; max-width: 194mm; margin: 12px auto; background: #fff; padding: 4mm; box-shadow: 0 4px 18px rgba(15,23,42,0.08); page-break-after: always; break-after: page; }
     .page:last-of-type { page-break-after: auto; break-after: auto; }
     .grid { display: grid; grid-template-columns: repeat(${layout.cols}, 1fr); gap: ${layout.gapMm}mm; align-items: stretch; justify-items: center; }
     .cell { width: 100%; display: flex; align-items: stretch; justify-content: center; ${cutRule} border-radius: 4mm; }
-    .qr-box img { display: block; width: ${layout.qrMm}mm; height: ${layout.qrMm}mm; object-fit: contain; margin: 0 auto; }
-    .label { margin: 1.5mm 2mm 0; font-size: ${layout.labelPt}pt; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; word-break: break-word; }
-    .sub { margin: 1mm 2mm 0; font-size: ${layout.subPt}pt; font-weight: 600; word-break: break-word; }
+    .qr-box img { display: block; width: ${layout.qrMm}mm; height: ${layout.qrMm}mm; max-width: 100%; object-fit: contain; margin: 0 auto; }
+    .label { margin: 1.4mm 2mm 0; font-size: ${layout.labelPt}pt; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; word-break: break-word; }
+    .sub { margin: 0.8mm 2mm 0; font-size: ${layout.subPt}pt; font-weight: 600; word-break: break-word; }
     @media print {
       body { background: #fff; }
       .toolbar { display: none !important; }
-      .page { width: auto; margin: 0; padding: 0; box-shadow: none; }
+      .page { max-width: none; width: auto; margin: 0; padding: 0; box-shadow: none; }
     }
   `;
 }
 
 function buildPlainPrintCss(layout: QrPrintLayoutSpec): string {
   return `
-    .card { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; border: 0.35mm solid #e2e8f0; border-radius: 3.5mm; padding: ${layout.cardPadMm}mm; text-align: center; color: #0f172a; page-break-inside: avoid; break-inside: avoid; }
-    .plain-brand { font-size: ${Math.max(6.5, layout.brandPt - 2)}pt; font-weight: 700; color: #475569; margin-bottom: 1.5mm; letter-spacing: 0.02em; }
-    .plain-tag { margin-top: 1mm; font-size: ${Math.max(5.5, layout.subPt - 0.5)}pt; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; }
+    .card { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #ffffff; border: 0.35mm solid #cbd5e1; border-radius: 3mm; padding: ${layout.cardPadMm}mm; text-align: center; color: #0f172a; page-break-inside: avoid; break-inside: avoid; }
+    .plain-brand { font-size: ${Math.max(6.5, layout.brandPt - 1.5)}pt; font-weight: 700; color: #475569; margin-bottom: 1.5mm; letter-spacing: 0.02em; }
+    .plain-tag { margin-top: 1mm; font-size: ${Math.max(5.5, layout.subPt - 0.5)}pt; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; }
     .sub { color: #475569; }
   `;
 }
@@ -524,24 +524,67 @@ function buildThemePrintCss(theme: StandeeTheme, layout: QrPrintLayoutSpec): str
   const pillBg = theme.isDark ? theme.accentSoft : "#ffffff";
   const pillFg = theme.isDark ? theme.pillText : theme.accent;
   const pillBd = theme.isDark ? theme.accentBorder : theme.cardBorder;
-  const eyebrowFg = theme.isDark ? theme.accent : "rgba(255,255,255,0.85)";
+  const eyebrowFg = theme.isDark ? theme.accent : "rgba(255,255,255,0.88)";
   const compact = layout.perPage >= 6;
-  const qrBoxPad = compact ? "1.6mm" : "2.8mm";
+  const mini = layout.perPage >= 9;
+  let qrBoxPad = "2.6mm";
+  if (mini) qrBoxPad = "1.1mm";
+  else if (compact) qrBoxPad = "1.6mm";
+
+  let stagePad = "3mm";
+  if (mini) stagePad = "1.5mm";
+  else if (compact) stagePad = "2mm";
+
+  let bracketSize = "5.8mm";
+  if (mini) bracketSize = "3.2mm";
+  else if (compact) bracketSize = "4.2mm";
+
+  let heroBottomPad = "4.2mm";
+  if (mini) heroBottomPad = "2.4mm";
+  else if (compact) heroBottomPad = "3mm";
+
+  let pillWrapMargin = "-2.4mm 0 2mm";
+  if (theme.isDark) pillWrapMargin = "1mm 0 1.2mm";
+  else if (mini) pillWrapMargin = "-1.8mm 0 1.2mm";
+
+  const bracketWeight = mini ? "0.65mm" : "0.9mm";
+  const innerFrameDisplay = theme.isDark ? "block" : "none";
+  const heroRadius = theme.isDark ? "0" : "0 0 50% 50% / 0 0 3.2mm 3.2mm";
+  const brandSizePt = mini ? Math.max(8, layout.brandPt) : layout.brandPt;
+  const pillSizePt = mini ? 5.2 : layout.pillPt;
+  const pillPad = compact ? "0.6mm 2.2mm" : "1.1mm 3.6mm";
+  const qrStageMargin = mini ? "0.4mm 0" : "0.8mm 0 1mm";
+  const qrBoxRadius = compact ? "2.2mm" : "3.2mm";
+  const shadowAlpha = theme.isDark ? "0.35" : "0.10";
+  const stepsGap = compact ? "1mm" : "1.6mm";
+  const stepsMargin = compact ? "1.4mm 1.5mm 0" : "2mm 2mm 0";
+  const stepPad = compact ? "0.5mm 1.5mm" : "0.8mm 2.1mm";
+  const stepNumBox = compact ? "2.6mm" : "3.4mm";
+  const stepNumSize = compact ? "4pt" : "5pt";
+  const dividerMargin = compact ? "1.5mm auto 1mm" : "2.2mm auto 1.4mm";
 
   return `
-    .card { position: relative; overflow: hidden; width: 100%; display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%); border: 0.6mm solid ${theme.cardBorder}; border-radius: 4mm; padding-bottom: ${layout.cardPadMm}mm; text-align: center; color: ${theme.labelText}; page-break-inside: avoid; break-inside: avoid; }
-    .hero-band { width: 100%; padding: ${layout.heroPadMm}mm 3mm ${compact ? "2.5mm" : "4mm"}; background: ${heroBg}; border-radius: ${theme.isDark ? "0" : "0 0 50% 50% / 0 0 3.5mm 3.5mm"}; }
-    .eyebrow { font-size: ${layout.eyebrowPt}pt; font-weight: 800; letter-spacing: 0.16em; color: ${eyebrowFg}; margin-bottom: 1mm; }
-    .brand { font-weight: 800; font-size: ${layout.brandPt}pt; letter-spacing: -0.02em; color: ${theme.brandText}; line-height: 1.1; }
-    .pill-wrap { margin: ${compact ? "1.5mm 0" : "-2.2mm 0 2.5mm"}; position: relative; z-index: 2; }
-    .pill { display: inline-block; background: ${pillBg}; color: ${pillFg}; border: 0.35mm solid ${pillBd}; border-radius: 999px; font-weight: 800; font-size: ${layout.pillPt}pt; letter-spacing: 0.1em; text-transform: uppercase; padding: ${compact ? "0.6mm 2.2mm" : "1.1mm 3.5mm"}; }
-    .qr-box { background: #fff; border-radius: ${compact ? "2.2mm" : "3.2mm"}; padding: ${qrBoxPad}; box-shadow: 0 2px 8px rgba(0,0,0,${theme.isDark ? "0.35" : "0.08"}); margin: ${compact ? "1mm 0 0" : "1mm 0 1.5mm"}; }
-    .label { color: ${theme.labelText}; }
-    .sub { color: ${theme.subText}; }
-    .steps { display: flex; justify-content: center; gap: 1.5mm; margin: 2mm 2mm 0; flex-wrap: wrap; }
-    .step { display: inline-flex; align-items: center; gap: 1mm; background: ${theme.stepBg}; color: ${theme.stepText}; border-radius: 999px; font-size: ${Math.max(5.5, layout.footPt)}pt; font-weight: 700; padding: 0.8mm 2mm; }
-    .step b { display: inline-flex; align-items: center; justify-content: center; width: 3.5mm; height: 3.5mm; border-radius: 999px; background: ${theme.stepNumBg}; color: ${theme.stepNumText}; font-size: 5pt; }
-    .foot { margin: 2mm 0 0; font-size: ${layout.footPt}pt; letter-spacing: 0.12em; color: ${theme.footerText}; font-weight: 700; }
+    .card { position: relative; overflow: hidden; width: 100%; display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, ${theme.cardBgStart} 0%, ${theme.cardBgEnd} 100%); border: 0.55mm solid ${theme.cardBorder}; border-radius: 4mm; padding-bottom: ${layout.cardPadMm}mm; text-align: center; color: ${theme.labelText}; page-break-inside: avoid; break-inside: avoid; }
+    .inner-frame { display: ${innerFrameDisplay}; position: absolute; inset: ${mini ? "1.2mm" : "2mm"}; border-radius: 2.8mm; border: 0.25mm solid ${theme.innerBorder}; pointer-events: none; z-index: 1; }
+    .hero-band { position: relative; z-index: 2; width: 100%; padding: ${layout.heroPadMm}mm 2.5mm ${heroBottomPad}; background: ${heroBg}; border-radius: ${heroRadius}; }
+    .eyebrow { font-size: ${Math.max(4.5, layout.eyebrowPt)}pt; font-weight: 800; letter-spacing: 0.18em; color: ${eyebrowFg}; margin-bottom: 0.6mm; }
+    .brand { font-weight: 800; font-size: ${brandSizePt}pt; letter-spacing: -0.02em; color: ${theme.brandText}; line-height: 1.12; }
+    .pill-wrap { margin: ${pillWrapMargin}; position: relative; z-index: 3; }
+    .pill { display: inline-block; background: ${pillBg}; color: ${pillFg}; border: 0.35mm solid ${pillBd}; border-radius: 999px; font-weight: 800; font-size: ${pillSizePt}pt; letter-spacing: 0.1em; text-transform: uppercase; padding: ${pillPad}; }
+    .qr-stage { position: relative; z-index: 2; display: inline-block; padding: ${stagePad}; margin: ${qrStageMargin}; }
+    .b { position: absolute; width: ${bracketSize}; height: ${bracketSize}; border-color: ${theme.bracket}; border-style: solid; }
+    .tl { top: 0; left: 0; border-width: ${bracketWeight} 0 0 ${bracketWeight}; border-top-left-radius: 2mm; }
+    .tr { top: 0; right: 0; border-width: ${bracketWeight} ${bracketWeight} 0 0; border-top-right-radius: 2mm; }
+    .bl { bottom: 0; left: 0; border-width: 0 0 ${bracketWeight} ${bracketWeight}; border-bottom-left-radius: 2mm; }
+    .br { bottom: 0; right: 0; border-width: 0 ${bracketWeight} ${bracketWeight} 0; border-bottom-right-radius: 2mm; }
+    .qr-box { background: #ffffff; border-radius: ${qrBoxRadius}; padding: ${qrBoxPad}; box-shadow: 0 1mm 3mm rgba(0,0,0,${shadowAlpha}); }
+    .label { position: relative; z-index: 2; color: ${theme.labelText}; }
+    .sub { position: relative; z-index: 2; color: ${theme.subText}; }
+    .steps { position: relative; z-index: 2; display: flex; justify-content: center; gap: ${stepsGap}; margin: ${stepsMargin}; flex-wrap: wrap; }
+    .step { display: inline-flex; align-items: center; gap: 0.9mm; background: ${theme.stepBg}; color: ${theme.stepText}; border-radius: 999px; font-size: ${Math.max(4.8, layout.footPt)}pt; font-weight: 700; padding: ${stepPad}; }
+    .step b { display: inline-flex; align-items: center; justify-content: center; width: ${stepNumBox}; height: ${stepNumBox}; border-radius: 999px; background: ${theme.stepNumBg}; color: ${theme.stepNumText}; font-size: ${stepNumSize}; }
+    .divider { position: relative; z-index: 2; width: 62%; height: 0.25mm; background: ${theme.divider}; margin: ${dividerMargin}; }
+    .foot { position: relative; z-index: 2; margin: 0; font-size: ${Math.max(4.2, layout.footPt)}pt; letter-spacing: 0.12em; color: ${theme.footerText}; font-weight: 700; }
   `;
 }
 
@@ -572,39 +615,96 @@ function renderCardHtml(
       </div>`;
   }
 
-  const eyebrowHtml = layout.showEyebrow ? `<div class="eyebrow">WELCOME TO</div>` : "";
+  const eyebrowHtml = `<div class="eyebrow">WELCOME TO</div>`;
   const heroHtml = showVenueName
     ? `<div class="hero-band">${eyebrowHtml}<div class="brand">${safeBrand}</div></div>`
     : "";
-  const stepsHtml = layout.showSteps
-    ? `<div class="steps">${buildPrintCardSteps(Boolean(card.isWifi))}</div>`
-    : "";
-  const footerHtml =
+  const stepsHtml =
     layout.perPage <= 6
+      ? `<div class="steps">${buildPrintCardSteps(Boolean(card.isWifi))}</div>`
+      : "";
+  const dividerHtml = layout.perPage <= 9 ? `<div class="divider"></div>` : "";
+  const footerHtml =
+    layout.perPage <= 9
       ? `<p class="foot">POWERED BY ${escapeHtml(APP_CONFIG.brand.toUpperCase())}</p>`
       : "";
 
   return `
     <div class="cell">
       <article class="card">
+        <div class="inner-frame"></div>
         ${heroHtml}
         <div class="pill-wrap"><div class="pill">${safeTagline}</div></div>
-        <div class="qr-box">
-          <img src="${card.pngDataUrl}" alt="QR code for ${safeLabel}" />
+        <div class="qr-stage">
+          <i class="b tl"></i><i class="b tr"></i><i class="b bl"></i><i class="b br"></i>
+          <div class="qr-box">
+            <img src="${card.pngDataUrl}" alt="QR code for ${safeLabel}" />
+          </div>
         </div>
         <h2 class="label">${safeLabel}</h2>
         ${subtitleHtml}
         ${stepsHtml}
+        ${dividerHtml}
         ${footerHtml}
       </article>
     </div>`;
 }
 
+function triggerIframePrint(html: string): boolean {
+  if (typeof document === "undefined") return false;
+  try {
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument ?? iframe.contentWindow?.document;
+    const win = iframe.contentWindow;
+    if (!doc || !win) {
+      iframe.remove();
+      return false;
+    }
+
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    const cleanup = () => {
+      setTimeout(() => iframe.remove(), 1000);
+    };
+
+    const images = Array.from(doc.images);
+    Promise.all(
+      images.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              img.onload = () => resolve();
+              img.onerror = () => resolve();
+            }),
+      ),
+    )
+      .then(() => {
+        win.focus();
+        win.print();
+        cleanup();
+      })
+      .catch(cleanup);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Opens a clean, paginated A4 print sheet supporting:
- * - Plain white (no-theme ink-saver) or any of the 4 designer themes
- * - 1, 2, 4, 6, 9, or 12 cards per A4 page
- * - Multiple copies per QR, optional venue name, and dashed scissor cut guides
+ * Prints a clean, paginated A4 sheet directly via a same-origin hidden iframe
+ * (works on Android Chrome, iOS Safari, and Desktop with zero blob tab bugs).
  */
 export function printStandeeCards(
   cards: readonly PrintableQrCard[],
@@ -643,29 +743,25 @@ export function printStandeeCards(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Print QR Sheet - ${escapeHtml(cards[0].businessName)}</title>
   <style>${buildBasePrintCss(layout, showCutGuides)}${styleCss}</style>
 </head>
 <body>
   <div class="toolbar">
     <div>
-      <strong>${expanded.length} QR ${cardWord}</strong>
-      <span> · ${pages.length} A4 ${pageWord} · ${layout.label} (${layout.gridLabel}) · ${escapeHtml(styleName)}</span>
+      <strong>${expanded.length} QR ${cardWord} · ${pages.length} A4 ${pageWord}</strong>
+      <span>${layout.label} (${layout.gridLabel}) · ${escapeHtml(styleName)}</span>
     </div>
     <button type="button" class="print-btn" onclick="window.print()">Print / Save PDF</button>
   </div>
   ${pagesMarkup}
-  <script>
-    Promise.all(
-      Array.from(document.images).map((img) =>
-        img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; })
-      )
-    ).then(() => {
-      setTimeout(() => { window.print(); }, 200);
-    });
-  </script>
 </body>
 </html>`;
+
+  if (triggerIframePrint(html)) {
+    return true;
+  }
 
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const blobUrl = URL.createObjectURL(blob);
