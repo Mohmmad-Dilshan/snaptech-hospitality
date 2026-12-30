@@ -8,6 +8,7 @@ export const metadata: Metadata = {
     default: "SnapTech Master Admin",
     template: "%s | SnapTech Admin",
   },
+  robots: { index: false, follow: false },
   manifest: "/manifest-admin.json",
   appleWebApp: {
     capable: true,

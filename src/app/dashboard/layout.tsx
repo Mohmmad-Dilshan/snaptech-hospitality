@@ -5,6 +5,7 @@ export const metadata: Metadata = {
     default: "SnapTech Business OS",
     template: "%s | SnapTech Business OS",
   },
+  robots: { index: false, follow: false },
   manifest: "/manifest-business.json",
   appleWebApp: {
     capable: true,

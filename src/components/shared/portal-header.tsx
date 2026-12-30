@@ -110,14 +110,6 @@ export function PortalHeader({ title, subtitle }: PortalHeaderProps) {
                     >
                       Customer QR Menu
                     </Link>
-                    <Link
-                      href="/admin"
-                      prefetch={false}
-                      onClick={() => setMobileOpen(false)}
-                      className="flex h-11 items-center rounded-xl px-3 text-sm font-medium text-muted hover:bg-surface-subtle hover:text-foreground transition-colors"
-                    >
-                      Master Admin
-                    </Link>
                   </div>
                 </div>
               </nav>
