@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Gift, Link2, Loader2, Save } from "lucide-react";
+import { Check, Copy, ExternalLink, Gift, Link2, Loader2, Save } from "lucide-react";
 import { saveLoyaltyAndBioSettingsAction } from "@/modules/crm/actions";
 import type { LoyaltyConfig, MainMenuOrderMode } from "@/modules/crm/loyalty";
 
@@ -9,17 +9,31 @@ export function LoyaltyBioSettingsCard({
   initialMode,
   initialLoyalty,
   migrationReady,
+  publicMenuUrl,
 }: Readonly<{
   initialMode: MainMenuOrderMode;
   initialLoyalty: LoyaltyConfig;
   migrationReady: boolean;
+  publicMenuUrl?: string | null;
 }>) {
   const [mode, setMode] = useState<MainMenuOrderMode>(initialMode);
   const [enabled, setEnabled] = useState(initialLoyalty.enabled);
   const [target, setTarget] = useState(String(initialLoyalty.targetOrders));
   const [reward, setReward] = useState(initialLoyalty.rewardLabel);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const handleCopyMenuUrl = async () => {
+    if (!publicMenuUrl) return;
+    try {
+      await navigator.clipboard.writeText(publicMenuUrl);
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 2000);
+    } catch {
+      setCopiedUrl(false);
+    }
+  };
 
   const handleSave = () => {
     setFeedback(null);
@@ -39,10 +53,10 @@ export function LoyaltyBioSettingsCard({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
         <div>
           <h2 className="text-sm font-bold text-foreground">
-            Loyalty Rewards &amp; Instagram Bio Link Controls
+            Loyalty Rewards &amp; Public Menu Link
           </h2>
           <p className="text-xs text-muted">
-            Prevent unwanted remote orders from bio links &amp; reward repeat guests automatically.
+            Share your clean menu URL in Instagram bio, WhatsApp &amp; Google — and reward repeat guests.
           </p>
         </div>
         <button
@@ -68,11 +82,36 @@ export function LoyaltyBioSettingsCard({
         <div className="rounded-xl border border-border bg-background/60 p-4 space-y-3">
           <div className="flex items-center gap-2 text-xs font-bold text-foreground">
             <Link2 className="h-4 w-4 text-primary" />
-            <span>Main Menu URL (Instagram Bio Link)</span>
+            <span>Your Clean Public Menu Link</span>
           </div>
+          {publicMenuUrl && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-border bg-surface p-1.5 pl-3">
+              <code className="min-w-0 flex-1 truncate font-mono text-[11px] font-semibold text-foreground">
+                {publicMenuUrl}
+              </code>
+              <button
+                type="button"
+                onClick={() => void handleCopyMenuUrl()}
+                aria-label="Copy public menu link"
+                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-primary px-2.5 text-[11px] font-bold text-white transition-colors hover:bg-primary-dark"
+              >
+                {copiedUrl ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedUrl ? "Copied" : "Copy"}</span>
+              </button>
+              <a
+                href={publicMenuUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Open public menu link"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border text-foreground hover:bg-surface-subtle"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+          )}
           <p className="text-[11px] leading-relaxed text-muted">
             Table &amp; Room QRs always allow dine-in ordering. Choose what guests opening your shared
-            Main Menu link from home can do:
+            menu link from home can do:
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             <button

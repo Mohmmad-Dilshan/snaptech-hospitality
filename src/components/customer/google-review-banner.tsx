@@ -9,7 +9,7 @@ export function GoogleReviewBanner({
   venueName,
   reviewUrl,
 }: Readonly<{
-  token: string;
+  token?: string;
   venueName: string;
   reviewUrl: string;
 }>) {
