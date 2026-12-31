@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import {
@@ -9,6 +10,8 @@ import { LoyaltyBioSettingsCard } from "@/components/dashboard/loyalty-bio-setti
 import { OrderSecurityCard } from "@/components/dashboard/order-security-card";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
+import { buildCleanMenuPath } from "@/lib/url/menu-slug";
+import { resolveLiveOriginFromHeaders } from "@/lib/url/request-origin";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import {
   DEFAULT_LOYALTY_CONFIG,
@@ -40,7 +43,21 @@ async function CrmLiveContent() {
   }
 
   const supabase = await createSupabaseServerClient();
-  const [ordersRes, feedbackRes, settingsRes, redemptionsRes, securityRes] = await Promise.all([
+  const [
+    headerStore,
+    orgSlugRes,
+    ordersRes,
+    feedbackRes,
+    settingsRes,
+    redemptionsRes,
+    securityRes,
+  ] = await Promise.all([
+    headers(),
+    supabase
+      .from("organizations")
+      .select("slug")
+      .eq("id", ctx.organizationId)
+      .maybeSingle(),
     supabase
       .from("orders")
       .select("total_minor_units, status, customer_notes, created_at")
@@ -71,6 +88,11 @@ async function CrmLiveContent() {
       .eq("organization_id", ctx.organizationId)
       .maybeSingle(),
   ]);
+
+  const cleanMenuPath = buildCleanMenuPath(orgSlugRes.data?.slug);
+  const publicMenuUrl = cleanMenuPath
+    ? `${resolveLiveOriginFromHeaders(headerStore)}${cleanMenuPath}`
+    : null;
 
   const redeemedByPhone: Record<string, number> = {};
   if (!redemptionsRes.error) {
@@ -129,6 +151,7 @@ async function CrmLiveContent() {
         initialMode={mainMenuMode}
         initialLoyalty={loyaltyConfig}
         migrationReady={migrationReady}
+        publicMenuUrl={publicMenuUrl}
       />
       <CrmGuestsView
         guests={guests}
