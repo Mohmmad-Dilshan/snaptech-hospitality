@@ -129,18 +129,26 @@ function persistGuestPhone(token: string, phone: string): void {
 
 function OrderingModeNotice({
   mode,
-}: Readonly<{ mode: "dine_in" | "takeaway" | "view_only" }>) {
+  placement,
+}: Readonly<{
+  mode: "dine_in" | "takeaway" | "view_only";
+  placement: "top" | "bottom";
+}>) {
   if (mode === "dine_in") return null;
   if (mode === "view_only") {
+    if (placement !== "bottom") return null;
     return (
-      <div className="rounded-2xl border border-primary/20 bg-primary-soft/70 px-4 py-3 text-xs text-foreground">
-        <p className="font-bold text-primary">Viewing Menu Only (Instagram Bio Link)</p>
+      <div className="rounded-2xl border border-primary/20 bg-primary-soft/70 px-4 py-3 text-center text-xs text-foreground">
+        <p className="font-bold text-primary">
+          Order only when you scan the table QR
+        </p>
         <p className="mt-0.5 text-[11px] text-muted">
-          To place an order, please scan the table QR at the venue or tap WhatsApp / Maps above.
+          You can browse all dishes &amp; offers here — scan a table QR at the venue to place your order.
         </p>
       </div>
     );
   }
+  if (placement !== "top") return null;
   return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
       <strong className="font-bold">Takeaway / Remote Order:</strong> Name &amp; 10-digit mobile
@@ -776,7 +784,7 @@ export function CustomerMenuCart({
       )}
 
       {/* Instagram bio / takeaway mode notice */}
-      <OrderingModeNotice mode={orderingMode} />
+      <OrderingModeNotice mode={orderingMode} placement="top" />
 
       {/* Customer Loyalty Milestone Tracker (only when enabled by business) */}
       {loyaltyConfig?.enabled && (
@@ -1127,6 +1135,8 @@ export function CustomerMenuCart({
           })}
         </div>
       )}
+
+      <OrderingModeNotice mode={orderingMode} placement="bottom" />
 
       {/* Dish Quick-View Detail Sheet */}
       {selectedDish && (
