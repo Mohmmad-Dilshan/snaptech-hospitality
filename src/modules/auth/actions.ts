@@ -1,12 +1,15 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/config/env";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
+import { resolveLiveOriginFromHeaders } from "@/lib/url/request-origin";
 import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  setPasswordSchema,
 } from "@/lib/validation/schemas";
 
 export interface AuthActionResult {
@@ -126,7 +129,10 @@ export async function forgotPasswordAction(
   }
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email);
+  const origin = resolveLiveOriginFromHeaders(await headers());
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+    redirectTo: `${origin}/auth/callback?next=/set-password`,
+  });
 
   if (error) {
     return { ok: false, message: error.message };
@@ -136,6 +142,61 @@ export async function forgotPasswordAction(
     ok: true,
     message: "If an account exists for that email, a reset link has been sent.",
   };
+}
+
+export async function setNewPasswordAction(
+  _prevState: AuthActionResult | null,
+  formData: FormData,
+): Promise<AuthActionResult> {
+  const parsed = setPasswordSchema.safeParse({
+    password: formData.get("password"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Please fix the highlighted fields.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
+    return { ok: false, message: NOT_CONFIGURED_MESSAGE };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return {
+      ok: false,
+      message: "Your reset or invite link has expired. Please request a fresh link.",
+    };
+  }
+
+  const { error } = await supabase.auth.updateUser({
+    password: parsed.data.password,
+  });
+
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  if (user.email) {
+    const { claimPendingStaffInvites } = await import("@/modules/staff/claim-invite");
+    await claimPendingStaffInvites(user.id, user.email);
+  }
+
+  const { data: profile } = await supabase
+    .from("user_profiles")
+    .select("is_platform_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  redirect(profile?.is_platform_admin ? "/admin" : "/dashboard");
 }
 
 export async function logoutAction(): Promise<void> {

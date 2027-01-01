@@ -15,6 +15,7 @@ import {
   type TeamMemberRow,
 } from "@/components/dashboard/staff-manager";
 import { BUSINESS_DASHBOARD_NAV } from "@/config/navigation";
+import { createSupabaseAdminClient } from "@/lib/database/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/database/supabase/server";
 import { getAuthenticatedContext } from "@/modules/auth/session";
 import { getPlatformFeatureFlags } from "@/modules/features/flags";
@@ -106,17 +107,38 @@ async function TeamMembersCard() {
           .from("staff_profiles")
           .select("id, display_name, email, role_key, status")
           .eq("organization_id", ctx.organizationId)
+          .eq("status", "invited")
           .order("created_at", { ascending: false })
           .limit(50)
       : Promise.resolve({ data: null, error: null }),
   ]);
 
-  const members: TeamMemberRow[] = (membersRes.data ?? []).map((member) => {
+  const rawMembers = membersRes.data ?? [];
+  const memberIds = rawMembers.map((m) => m.user_id);
+  const profileMap = new Map<string, { fullName: string | null; email: string | null }>();
+
+  if (memberIds.length > 0) {
+    const admin = createSupabaseAdminClient();
+    const { data: profiles } = await admin
+      .from("user_profiles")
+      .select("id, full_name, email")
+      .in("id", memberIds);
+    for (const p of profiles ?? []) {
+      profileMap.set(p.id, { fullName: p.full_name ?? null, email: p.email ?? null });
+    }
+  }
+
+  const members: TeamMemberRow[] = rawMembers.map((member) => {
     const isYou = member.user_id === ctx.userId;
+    const prof = profileMap.get(member.user_id);
+    const displayLabel = isYou
+      ? prof?.fullName || ctx.email
+      : prof?.fullName || prof?.email || "Team member";
     return {
       id: member.id,
       userId: member.user_id,
-      label: isYou ? ctx.email : "Team member",
+      label: displayLabel,
+      email: isYou ? ctx.email : prof?.email ?? undefined,
       roleKey: member.role_key ?? "waiter",
       isActive: member.is_active !== false,
       isYou,
