@@ -23,7 +23,7 @@ export function AuthShell({ heading, subheading, footer, children }: AuthShellPr
       <div className="relative hidden flex-col justify-between bg-admin-bg p-10 text-white lg:col-span-5 lg:flex xl:p-12">
         <Link href="/" className="flex flex-col items-start gap-1.5 w-fit">
           <BrandLogo variant="light" size="lg" />
-          <span className="pl-1 text-[11px] font-medium text-white/55">Hospitality OS</span>
+          <span className="pl-1 text-[11px] font-medium text-white/55">Management</span>
         </Link>
 
         <div className="space-y-6">

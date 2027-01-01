@@ -12,7 +12,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDefinition[] = [
     step: 1,
     key: "business_type",
     title: "Business Type",
-    description: "Select whether you run a cafe, restaurant, hotel, or another hospitality format.",
+    description: "Select whether you run a cafe, restaurant, hotel, or another business format.",
   },
   {
     step: 2,
