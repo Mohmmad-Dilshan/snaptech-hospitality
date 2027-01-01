@@ -1,8 +1,22 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { AuthShell } from "@/components/shared/auth-shell";
 import { LoginForm } from "@/components/shared/login-form";
 
-export default function LoginPage() {
+async function LoginFormSlot({
+  searchParams,
+}: Readonly<{
+  searchParams: Promise<{ auth_error?: string }>;
+}>) {
+  const params = await searchParams;
+  return <LoginForm authError={params.auth_error} />;
+}
+
+export default function LoginPage({
+  searchParams,
+}: Readonly<{
+  searchParams: Promise<{ auth_error?: string }>;
+}>) {
   return (
     <AuthShell
       heading="Welcome back"
@@ -16,7 +30,9 @@ export default function LoginPage() {
         </>
       }
     >
-      <LoginForm />
+      <Suspense fallback={<LoginForm />}>
+        <LoginFormSlot searchParams={searchParams} />
+      </Suspense>
     </AuthShell>
   );
 }

@@ -923,9 +923,9 @@ export function CustomerMenuCart({
             onClick={() => setLang((prev) => (prev === "en" ? "hi" : "en"))}
             aria-label={lang === "en" ? "Switch menu to Hindi" : "Switch menu to English"}
             title={lang === "en" ? "हिंदी में देखें" : "Switch to English"}
-            className="inline-flex h-[42px] shrink-0 items-center gap-1 rounded-xl border border-border bg-surface px-2.5 text-xs font-bold text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+            className="inline-flex h-[42px] min-w-[62px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-border bg-surface px-3 text-xs font-bold leading-none text-foreground transition-colors hover:border-primary/40 hover:text-primary"
           >
-            <Globe className="h-3.5 w-3.5 text-primary" />
+            <Globe className="h-3.5 w-3.5 shrink-0 text-primary" />
             <span>{lang === "en" ? "हिं" : "EN"}</span>
           </button>
         </div>

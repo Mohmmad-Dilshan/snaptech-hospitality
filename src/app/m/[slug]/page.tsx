@@ -21,7 +21,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const cleanSlug = normalizeMenuSlug(slug);
   if (!isValidMenuSlug(cleanSlug) || !isSupabaseConfigured()) {
-    return { title: `Digital Menu — ${APP_CONFIG.brand}` };
+    return { title: "Digital Menu" };
   }
 
   const admin = createSupabaseAdminClient();
@@ -32,7 +32,10 @@ export async function generateMetadata({
     .maybeSingle();
 
   if (!org?.name) {
-    return { title: `Menu Not Found — ${APP_CONFIG.brand}` };
+    return {
+      title: "Menu Not Found",
+      robots: { index: false, follow: false },
+    };
   }
 
   return {

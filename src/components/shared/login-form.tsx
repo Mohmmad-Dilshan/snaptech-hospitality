@@ -1,28 +1,45 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { isPasswordSetupHash } from "@/lib/url/safe-redirect";
 import { loginAction, type AuthActionResult } from "@/modules/auth/actions";
 
 const initialState: AuthActionResult | null = null;
 
-export function LoginForm() {
+export function LoginForm({
+  authError,
+}: Readonly<{
+  authError?: string;
+}> = {}) {
   const [state, formAction, pending] = useActionState(loginAction, initialState);
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => {
+    if (isPasswordSetupHash(globalThis.location.hash)) {
+      globalThis.location.replace(`/set-password${globalThis.location.hash}`);
+    }
+  }, []);
+
+  const bannerMessage =
+    state?.message ??
+    (authError === "link_expired"
+      ? "That invite or reset link expired or was already used. Request a fresh link or ask your venue owner."
+      : "");
+
   return (
     <form action={formAction} className="space-y-4">
-      {state?.message && (
+      {bannerMessage && (
         <div
           role="alert"
           className={`rounded-xl border px-3.5 py-2.5 text-sm ${
-            state.ok
+            state?.ok
               ? "border-success/25 bg-success/10 text-success"
               : "border-warning/30 bg-warning/10 text-foreground"
           }`}
         >
-          {state.message}
+          {bannerMessage}
         </div>
       )}
 
