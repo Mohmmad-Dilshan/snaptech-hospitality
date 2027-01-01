@@ -364,7 +364,7 @@ export function OrderTrackerCard({
                     amount: data.amount,
                     currency: data.currency ?? "INR",
                     order_id: data.razorpayOrderId,
-                    name: "Snaptech Hospitality",
+                    name: "SnapTech Management",
                     description: `Order ${order.orderNumber}`,
                     handler: () => {
                       void fetchLatest();

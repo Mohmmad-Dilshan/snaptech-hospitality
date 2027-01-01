@@ -81,7 +81,7 @@ export default function HomePage() {
         {/* Hero */}
         <section className="mx-auto max-w-6xl px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-22">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-            SnapTech Hospitality OS · India
+            SnapTech Management · India
           </p>
 
           <h1 className="mx-auto mt-4 max-w-3xl text-4xl font-extrabold tracking-[-0.035em] text-foreground sm:text-6xl sm:leading-[1.06]">
@@ -163,7 +163,7 @@ export default function HomePage() {
         <section id="how-it-works" className="scroll-mt-20 mx-auto max-w-6xl px-4 py-18 sm:px-6">
           <div className="mb-10 text-center">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">
-              Built for Hospitality
+              Built for Management
             </p>
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
               Pick your format. Start in minutes.
@@ -267,7 +267,7 @@ export default function HomePage() {
               <BrandLogo size="sm" />
             </Link>
             <p className="mt-3 max-w-xs text-xs leading-relaxed text-muted">
-              Cloud hospitality operating system for cafes, restaurants, and hotels across India.
+              Cloud management platform for cafes, restaurants, and hotels across India.
             </p>
           </div>
           <div>

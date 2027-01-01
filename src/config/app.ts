@@ -1,6 +1,6 @@
 export const APP_CONFIG = {
   brand: "SnapTech Digital",
-  name: "SnapTech Hospitality OS",
+  name: "SnapTech Management",
   tagline: "One intelligent platform to simplify everyday business operations.",
   defaultCurrency: "INR",
   defaultLocale: "en-IN",

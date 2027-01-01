@@ -6,7 +6,7 @@ export default function RegisterPage() {
   return (
     <AuthShell
       heading="Create your workspace"
-      subheading="Get 30 days free with every hospitality module unlocked. No card required."
+      subheading="Get 30 days free with every management module unlocked. No card required."
       footer={
         <>
           Already have an account?{" "}
